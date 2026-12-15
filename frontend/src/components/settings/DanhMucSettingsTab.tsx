@@ -2,45 +2,19 @@
 
 import React, { useState } from 'react';
 import {
-  Card,
-  Col,
-  Row,
-  Typography,
-  Statistic,
-  Table,
-  Button,
-  Tag,
-  Modal,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  Switch,
-  message,
-  Tooltip,
-  Alert,
-  Space,
-  Divider,
-  Popconfirm,
-  Tabs,
-} from 'antd';
-import {
-  DatabaseOutlined,
-  TagsOutlined,
-  ClockCircleOutlined,
-  EditOutlined,
-  ReloadOutlined,
-  InfoCircleOutlined,
-  CalendarOutlined,
-  SyncOutlined,
-  PlusOutlined,
-  DeleteOutlined,
-  FormOutlined,
-  LockOutlined,
-  FileTextOutlined,
-  SlidersOutlined,
-} from '@ant-design/icons';
-import type { CustomFieldConfig, LoaiHoSo } from '@/types/ho-so.type';
+  Database,
+  Clock,
+  Pencil,
+  RefreshCw,
+  Plus,
+  Trash2,
+  FileText,
+  Sliders,
+  Tags,
+  Loader2,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import type { LoaiHoSo } from '@/types/ho-so.type';
 import {
   useCreateLoaiHoSo,
   useDeleteLoaiHoSo,
@@ -49,17 +23,35 @@ import {
   useUpdateLoaiHoSoExpiry,
 } from '@/hooks/queries/useDanhMuc';
 import { usePermissions } from '@/hooks/usePermissions';
-import {
-  getLoaiHoSoAntdColor,
-  LOAI_HO_SO_COLORS,
-  SYSTEM_BUILT_IN_FIELDS_SUMMARY,
-  toMaLoaiCode,
-} from '@/utils/loai-ho-so';
-import CustomFieldsBuilder, { cleanCustomFieldsPayload } from './CustomFieldsBuilder';
+import { LOAI_HO_SO_COLORS, toMaLoaiCode } from '@/utils/loai-ho-so';
+import CustomFieldsBuilder, {
+  cleanCustomFieldsPayload,
+  type EditableCustomField,
+} from './CustomFieldsBuilder';
 import LoaiTaiLieuSettingsPanel from './LoaiTaiLieuSettingsPanel';
 import LoaiHoSoTaiLieuMatrixPanel from './LoaiHoSoTaiLieuMatrixPanel';
-
-const { Title, Text } = Typography;
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input, Label, SelectField, Textarea } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Skeleton,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function DanhMucSettingsTab() {
   const { canDanhMucCreate, canDanhMucUpdate, canDanhMucDelete } = usePermissions();
@@ -69,29 +61,34 @@ export default function DanhMucSettingsTab() {
 
   const { mutateAsync: createLoaiHoSo, isPending: creating } = useCreateLoaiHoSo();
   const { mutateAsync: updateLoaiHoSo, isPending: updating } = useUpdateLoaiHoSo();
-  const { mutateAsync: deleteLoaiHoSo, isPending: deleting } = useDeleteLoaiHoSo();
+  const { mutateAsync: deleteLoaiHoSo } = useDeleteLoaiHoSo();
   const { mutateAsync: updateLoaiHoSoExpiry, isPending: updatingExpiry } = useUpdateLoaiHoSoExpiry();
 
-  // Modal Cấu hình hạn
-  const [isExpiryModalOpen, setIsExpiryModalOpen] = useState(false);
-  const [selectedLoaiForExpiry, setSelectedLoaiForExpiry] = useState<LoaiHoSo | null>(null);
-  const [expiryForm] = Form.useForm();
-  const formThoiGian = Form.useWatch('thoi_gian_canh_bao', expiryForm) || 6;
-  const formDonVi = Form.useWatch('don_vi_canh_bao', expiryForm) || 'THANG';
+  // Dialog Cấu hình hạn
+  const [expiryTarget, setExpiryTarget] = useState<LoaiHoSo | null>(null);
+  const [expiryForm, setExpiryForm] = useState({ thoi_gian_canh_bao: 6, don_vi_canh_bao: 'THANG' });
 
-  // Modal Thêm / Sửa Loại hồ sơ
-  const [isCrudModalOpen, setIsCrudModalOpen] = useState(false);
-  const [crudMode, setCrudMode] = useState<'create' | 'edit'>('create');
+  // Dialog Thêm / Sửa Loại hồ sơ
+  const [crudOpen, setCrudOpen] = useState(false);
   const [editingLoai, setEditingLoai] = useState<LoaiHoSo | null>(null);
   const [maLoaiEdited, setMaLoaiEdited] = useState(false);
-  const [crudForm] = Form.useForm();
+  const [crudForm, setCrudForm] = useState({
+    ten_loai: '',
+    ma_loai: '',
+    mo_ta: '',
+    mau_sac: 'blue',
+    thu_tu: 1,
+    trang_thai: true,
+    thoi_gian_canh_bao: 6,
+    don_vi_canh_bao: 'THANG',
+  });
+  const [customFields, setCustomFields] = useState<EditableCustomField[]>([]);
 
   const handleOpenCreate = () => {
-    setCrudMode('create');
     setEditingLoai(null);
     setMaLoaiEdited(false);
     const maxOrder = loaiHoSoList.reduce((max, item) => Math.max(max, item.thu_tu ?? 0), 0);
-    crudForm.setFieldsValue({
+    setCrudForm({
       ten_loai: '',
       ma_loai: '',
       mo_ta: '',
@@ -100,674 +97,373 @@ export default function DanhMucSettingsTab() {
       trang_thai: true,
       thoi_gian_canh_bao: 6,
       don_vi_canh_bao: 'THANG',
-      cau_hinh_truong: [],
     });
-    setIsCrudModalOpen(true);
+    setCustomFields([]);
+    setCrudOpen(true);
   };
 
-  const handleOpenCrudEdit = (record: LoaiHoSo) => {
-    setCrudMode('edit');
+  const handleOpenEdit = (record: LoaiHoSo) => {
     setEditingLoai(record);
     setMaLoaiEdited(true);
-    crudForm.setFieldsValue({
+    setCrudForm({
       ten_loai: record.ten_loai,
       ma_loai: record.ma_loai,
       mo_ta: record.mo_ta || '',
-      mau_sac: record.mau_sac || getLoaiHoSoAntdColor(record.ma_loai, record.mau_sac),
+      mau_sac: record.mau_sac || 'blue',
       thu_tu: record.thu_tu ?? 0,
       trang_thai: record.trang_thai !== false,
       thoi_gian_canh_bao: record.thoi_gian_canh_bao ?? 6,
       don_vi_canh_bao: record.don_vi_canh_bao || 'THANG',
-      cau_hinh_truong: Array.isArray(record.cau_hinh_truong) ? record.cau_hinh_truong : [],
     });
-    setIsCrudModalOpen(true);
+    setCustomFields(
+      Array.isArray(record.cau_hinh_truong)
+        ? record.cau_hinh_truong.map((f) => ({ ...f, _manualKey: true }))
+        : [],
+    );
+    setCrudOpen(true);
   };
 
-  interface CrudFormValues {
-    ma_loai?: string;
-    ten_loai?: string;
-    mo_ta?: string;
-    mau_sac?: string;
-    thu_tu?: number;
-    trang_thai?: boolean;
-    thoi_gian_canh_bao?: number;
-    don_vi_canh_bao?: string;
-    cau_hinh_truong?: CustomFieldConfig[];
-  }
-
-  interface ApiErrorLike {
-    response?: { data?: { message?: string | string[] } };
-  }
-
-  const getApiErrorMessage = (error: unknown, fallback: string) => {
-    const msg = (error as ApiErrorLike)?.response?.data?.message;
-    return Array.isArray(msg) ? msg.join(', ') : msg || fallback;
-  };
-
-  const handleSaveCrud = async (values: CrudFormValues) => {
-    const cleanedFields = cleanCustomFieldsPayload(values.cau_hinh_truong);
-
-    const basePayload = {
-      ten_loai: values.ten_loai?.trim(),
-      mo_ta: values.mo_ta?.trim() || null,
-      mau_sac: values.mau_sac || null,
-      thu_tu: values.thu_tu ?? 0,
-      trang_thai: values.trang_thai ?? true,
-      thoi_gian_canh_bao: values.thoi_gian_canh_bao ?? 6,
-      don_vi_canh_bao: values.don_vi_canh_bao || 'THANG',
-      cau_hinh_truong: cleanedFields,
+  const handleSaveCrud = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!crudForm.ten_loai.trim() || !crudForm.ma_loai.trim()) return;
+    const payload = {
+      ...crudForm,
+      ten_loai: crudForm.ten_loai.trim(),
+      ma_loai: crudForm.ma_loai.trim().toUpperCase(),
+      cau_hinh_truong: cleanCustomFieldsPayload(customFields),
     };
-
     try {
-      if (crudMode === 'create') {
-        await createLoaiHoSo({
-          ma_loai: values.ma_loai?.trim().toUpperCase(),
-          ...basePayload,
-        });
-        message.success('Thêm mới loại hồ sơ thành công!');
-      } else if (editingLoai) {
-        const canChangeCode = !editingLoai.is_system && (editingLoai.so_luong_ho_so ?? 0) === 0;
-        await updateLoaiHoSo({
-          id: editingLoai.id,
-          data: canChangeCode
-            ? { ma_loai: values.ma_loai?.trim().toUpperCase(), ...basePayload }
-            : basePayload,
-        });
-        message.success('Cập nhật loại hồ sơ thành công!');
+      if (editingLoai) {
+        await updateLoaiHoSo({ id: editingLoai.id, data: payload });
+        toast.success('Đã cập nhật loại hồ sơ');
+      } else {
+        await createLoaiHoSo(payload);
+        toast.success('Đã tạo mới loại hồ sơ');
       }
-      setIsCrudModalOpen(false);
-    } catch (error: unknown) {
-      message.error(getApiErrorMessage(error, 'Lỗi khi lưu loại hồ sơ'));
+      setCrudOpen(false);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Lỗi khi lưu loại hồ sơ');
     }
   };
 
-  const handleDelete = async (record: LoaiHoSo) => {
+  const handleSaveExpiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expiryTarget) return;
     try {
-      await deleteLoaiHoSo(record.id);
-      message.success(`Đã xóa loại hồ sơ "${record.ten_loai}"`);
-    } catch (error: unknown) {
-      message.error(getApiErrorMessage(error, 'Không thể xóa loại hồ sơ'));
-    }
-  };
-
-  const handleOpenExpiryEdit = (record: LoaiHoSo) => {
-    setSelectedLoaiForExpiry(record);
-    expiryForm.setFieldsValue({
-      thoi_gian_canh_bao: record.thoi_gian_canh_bao ?? 6,
-      don_vi_canh_bao: record.don_vi_canh_bao || 'THANG',
-      dong_bo_tat_ca: true,
-    });
-    setIsExpiryModalOpen(true);
-  };
-
-  const handleSaveExpiry = async (values: { thoi_gian_canh_bao: number; don_vi_canh_bao: string; dong_bo_tat_ca: boolean }) => {
-    if (!selectedLoaiForExpiry) return;
-    try {
-      const res = await updateLoaiHoSoExpiry({
-        id: selectedLoaiForExpiry.id,
-        data: {
-          thoi_gian_canh_bao: values.thoi_gian_canh_bao,
-          don_vi_canh_bao: values.don_vi_canh_bao,
-          dong_bo_tat_ca: values.dong_bo_tat_ca,
-        },
+      await updateLoaiHoSoExpiry({
+        id: expiryTarget.id,
+        data: expiryForm,
       });
-      const syncCount = res.data?.syncCount || 0;
-      message.success(
-        `Cập nhật cấu hình thành công! ${values.dong_bo_tat_ca ? `Đã đồng bộ cập nhật ${syncCount} hồ sơ hiện có.` : ''}`,
-      );
-      setIsExpiryModalOpen(false);
-    } catch (error: unknown) {
-      message.error(getApiErrorMessage(error, 'Lỗi khi lưu cấu hình'));
+      toast.success('Đã cập nhật cấu hình cảnh báo hết hạn');
+      setExpiryTarget(null);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Lỗi khi cập nhật hạn cảnh báo');
     }
   };
 
-  const getPreviewDate = () => {
-    const sampleExpiry = new Date();
-    sampleExpiry.setFullYear(sampleExpiry.getFullYear() + 1);
-    const sampleStr = sampleExpiry.toISOString().slice(0, 10);
+  return (
+    <Card className="p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-900 m-0 flex items-center gap-2">
+          <Database className="h-4 w-4 text-emerald-600" />
+          Danh mục Hồ sơ Công bố
+        </h2>
+      </div>
 
-    const reminder = new Date(sampleExpiry);
-    if (formDonVi === 'NGAY') {
-      reminder.setDate(reminder.getDate() - (Number(formThoiGian) || 0));
-    } else {
-      reminder.setMonth(reminder.getMonth() - (Number(formThoiGian) || 0));
-    }
+      <Tabs defaultValue="loai-ho-so">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="loai-ho-so">
+              <Tags className="h-3.5 w-3.5" />
+              Loại hồ sơ ({loaiHoSoList.length})
+            </TabsTrigger>
+            <TabsTrigger value="loai-tai-lieu">
+              <FileText className="h-3.5 w-3.5" />
+              Nhóm &amp; Loại tài liệu
+            </TabsTrigger>
+            <TabsTrigger value="matrix">
+              <Sliders className="h-3.5 w-3.5" />
+              Cấu hình tài liệu theo Loại HS
+            </TabsTrigger>
+          </TabsList>
 
-    return {
-      expiryStr: sampleStr,
-      reminderStr: reminder.toISOString().slice(0, 10),
-    };
-  };
-
-  const preview = getPreviewDate();
-  const isCodeLocked =
-    crudMode === 'edit' && Boolean(editingLoai?.is_system || (editingLoai?.so_luong_ho_so ?? 0) > 0);
-  const builtInSummary = editingLoai?.ma_loai
-    ? SYSTEM_BUILT_IN_FIELDS_SUMMARY[editingLoai.ma_loai]
-    : undefined;
-
-  const activeCount = loaiHoSoList.filter((l) => l.trang_thai !== false).length;
-
-  const columns = [
-    {
-      title: 'STT',
-      dataIndex: 'thu_tu',
-      key: 'thu_tu',
-      width: 65,
-      align: 'center' as const,
-      render: (val: number) => <span className="text-gray-500 font-medium">{val ?? 0}</span>,
-    },
-    {
-      title: 'Mã loại',
-      dataIndex: 'ma_loai',
-      key: 'ma_loai',
-      width: 185,
-      render: (text: string, record: LoaiHoSo) => (
-        <div className="flex flex-col gap-1 items-start">
-          <Tag
-            color={getLoaiHoSoAntdColor(record.ma_loai, record.mau_sac)}
-            className="font-mono font-medium m-0"
-          >
-            {text}
-          </Tag>
-          {record.is_system && (
-            <span className="text-[11px] text-gray-400 flex items-center gap-1">
-              <LockOutlined /> Mặc định hệ thống
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: 'Tên Loại Hồ Sơ & Trường đặc thù',
-      dataIndex: 'ten_loai',
-      key: 'ten_loai',
-      render: (text: string, record: LoaiHoSo) => {
-        const customFields = Array.isArray(record.cau_hinh_truong) ? record.cau_hinh_truong : [];
-        return (
-          <div>
-            <div className="font-semibold text-gray-800">{text}</div>
-            {record.mo_ta && <div className="text-xs text-gray-400 mt-0.5">{record.mo_ta}</div>}
-            <div className="mt-1 flex flex-wrap gap-1">
-              {record.is_system && (
-                <Tag color="default" className="text-[11px] m-0">
-                  Biểu mẫu chuẩn hệ thống
-                </Tag>
-              )}
-              {customFields.length > 0 && (
-                <Tag color="geekblue" className="text-[11px] m-0">
-                  +{customFields.length} trường tùy chỉnh
-                </Tag>
-              )}
-              {!record.is_system && customFields.length === 0 && (
-                <Tag color="default" className="text-[11px] m-0">
-                  Chỉ dùng thông tin chung
-                </Tag>
-              )}
-            </div>
-          </div>
-        );
-      },
-    },
-    {
-      title: 'Số hồ sơ',
-      dataIndex: 'so_luong_ho_so',
-      key: 'so_luong_ho_so',
-      width: 95,
-      align: 'center' as const,
-      render: (val: number) => (
-        <Tag color={val > 0 ? 'blue' : 'default'} className="font-semibold m-0">
-          {val ?? 0}
-        </Tag>
-      ),
-    },
-    {
-      title: 'Mốc Cảnh Báo',
-      key: 'canh_bao',
-      width: 155,
-      render: (record: LoaiHoSo) => {
-        const val = record.thoi_gian_canh_bao ?? 6;
-        const unit = record.don_vi_canh_bao === 'NGAY' ? 'Ngày' : 'Tháng';
-        const isDefault = val === 6 && record.don_vi_canh_bao !== 'NGAY';
-
-        return (
-          <Tag
-            icon={<ClockCircleOutlined />}
-            color={isDefault ? 'orange' : 'volcano'}
-            className="px-2 py-0.5 text-xs font-semibold rounded-md m-0"
-          >
-            Trước {val} {unit}
-          </Tag>
-        );
-      },
-    },
-    {
-      title: 'Trạng thái',
-      dataIndex: 'trang_thai',
-      key: 'trang_thai',
-      width: 130,
-      align: 'center' as const,
-      render: (val: boolean) =>
-        val !== false ? (
-          <Tag color="success" className="m-0">
-            Hoạt động
-          </Tag>
-        ) : (
-          <Tag color="default" className="m-0">
-            Ngưng hoạt động
-          </Tag>
-        ),
-    },
-    {
-      title: 'Thao tác',
-      key: 'action',
-      width: 240,
-      align: 'center' as const,
-      render: (record: LoaiHoSo) => {
-        const cannotDeleteReason = record.is_system
-          ? 'Không thể xóa loại hồ sơ mặc định hệ thống'
-          : (record.so_luong_ho_so ?? 0) > 0
-            ? `Đang có ${record.so_luong_ho_so} hồ sơ sử dụng. Hãy chuyển sang Ngưng hoạt động.`
-            : '';
-
-        return (
-          <Space size="small">
-            {canDanhMucUpdate && (
-              <>
-                <Button
-                  type="primary"
-                  ghost
-                  size="small"
-                  icon={<EditOutlined />}
-                  onClick={() => handleOpenCrudEdit(record)}
-                >
-                  Sửa
-                </Button>
-                <Tooltip title="Cấu hình mốc cảnh báo hết hạn">
-                  <Button
-                    size="small"
-                    icon={<ClockCircleOutlined />}
-                    onClick={() => handleOpenExpiryEdit(record)}
-                  >
-                    Hạn
-                  </Button>
-                </Tooltip>
-              </>
-            )}
-            {canDanhMucDelete && (
-              cannotDeleteReason ? (
-                <Tooltip title={cannotDeleteReason}>
-                  <Button size="small" danger icon={<DeleteOutlined />} disabled>
-                    Xóa
-                  </Button>
-                </Tooltip>
-              ) : (
-                <Popconfirm
-                  title="Xóa loại hồ sơ"
-                  description={`Bạn có chắc muốn xóa loại "${record.ten_loai}" không?`}
-                  onConfirm={() => handleDelete(record)}
-                  okText="Xóa"
-                  cancelText="Hủy"
-                  okButtonProps={{ danger: true, loading: deleting }}
-                >
-                  <Button size="small" danger icon={<DeleteOutlined />}>
-                    Xóa
-                  </Button>
-                </Popconfirm>
-              )
-            )}
-          </Space>
-        );
-      },
-    },
-  ];
-
-  const loaiHoSoSection = (
-    <div className="space-y-6">
-      <Card className="rounded-xl border border-gray-200 shadow-sm" styles={{ body: { padding: '16px 20px' } }}>
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <div>
-            <Title level={4} className="!m-0 text-gray-800 flex items-center gap-2">
-              <DatabaseOutlined className="text-blue-500" />
-              Cấu hình Danh mục Loại Hồ Sơ & Mốc Cảnh Báo Hạn
-            </Title>
-            <Text type="secondary" className="text-sm">
-              Thêm mới, đổi tên, thiết lập trường thông tin đặc thù động và mốc cảnh báo &quot;Sắp hết hạn&quot; cho từng loại hồ sơ.
-            </Text>
-          </div>
-          <Space wrap>
-            <Button icon={<ReloadOutlined />} onClick={() => refetch()} loading={isLoading}>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => refetch()}>
+              <RefreshCw className="h-3.5 w-3.5" />
               Làm mới
             </Button>
             {canDanhMucCreate && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+              <Button size="sm" onClick={handleOpenCreate}>
+                <Plus className="h-3.5 w-3.5" />
                 Thêm loại hồ sơ
               </Button>
             )}
-          </Space>
+          </div>
         </div>
 
-        <Row gutter={[16, 16]} className="mb-6">
-          <Col xs={24} sm={8}>
-            <Card className="border-emerald-100 bg-emerald-50/50" size="small">
-              <Statistic
-                title={<span className="font-semibold text-gray-600">Loại Hồ Sơ Đang Hoạt Động</span>}
-                value={activeCount}
-                suffix={<span className="text-sm text-gray-400">/ {loaiHoSoList.length}</span>}
-                prefix={<TagsOutlined className="text-emerald-500 mr-2" />}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} sm={16}>
-            <Alert
-              type="info"
-              showIcon
-              icon={<InfoCircleOutlined />}
-              message="Cấu hình động Loại hồ sơ & Trường đặc thù"
-              description="Bạn có thể đổi tên bất kỳ loại hồ sơ nào, hoặc thêm mới loại hồ sơ kèm các trường nhập liệu riêng (Văn bản, Số, Ngày, Danh sách chọn, Upload File/Link). Các loại hồ sơ đã phát sinh dữ liệu có thể chuyển sang 'Ngưng hoạt động' thay vì xóa."
-            />
-          </Col>
-        </Row>
-
-        <Table
-          columns={columns}
-          dataSource={loaiHoSoList}
-          rowKey="id"
-          loading={isLoading}
-          pagination={false}
-          bordered
-          scroll={{ x: 'max-content' }}
-          className="shadow-sm"
-        />
-      </Card>
-
-      {/* Modal Thêm / Sửa Loại Hồ Sơ + Trường đặc thù động */}
-      <Modal
-        title={
-          <div className="flex items-center gap-2 text-base font-bold text-gray-800">
-            <FormOutlined className="text-blue-500" />
-            {crudMode === 'create'
-              ? 'Thêm mới Loại Hồ Sơ'
-              : `Chỉnh sửa Loại Hồ Sơ - ${editingLoai?.ten_loai}`}
+        <TabsContent value="loai-ho-so" className="space-y-3">
+          <div className="rounded-xl border border-slate-200/80 overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-28">Mã loại</TableHead>
+                  <TableHead>Tên loại hồ sơ</TableHead>
+                  <TableHead className="w-36 text-center">Cảnh báo hạn</TableHead>
+                  <TableHead className="w-28 text-center">Trường riêng</TableHead>
+                  <TableHead className="w-28 text-center">Trạng thái</TableHead>
+                  <TableHead className="w-36 text-right">Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={6}><Skeleton className="h-9 w-full" /></TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  loaiHoSoList.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell>
+                        <Badge variant="outline" className="font-mono">{r.ma_loai}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-semibold text-slate-900 text-xs sm:text-sm">
+                          {r.ten_loai}
+                        </div>
+                        {r.mo_ta && <div className="text-[11px] text-slate-400">{r.mo_ta}</div>}
+                      </TableCell>
+                      <TableCell className="text-center text-xs tabular-nums">
+                        {r.thoi_gian_canh_bao ?? 6}{' '}
+                        {r.don_vi_canh_bao === 'NGAY' ? 'ngày' : 'tháng'}
+                      </TableCell>
+                      <TableCell className="text-center text-xs tabular-nums">
+                        {Array.isArray(r.cau_hinh_truong) ? r.cau_hinh_truong.length : 0}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Badge variant={r.trang_thai !== false ? 'success' : 'secondary'}>
+                          {r.trang_thai !== false ? 'Hoạt động' : 'Ngưng'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center gap-1">
+                          {canDanhMucUpdate && (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                title="Cấu hình cảnh báo hết hạn"
+                                onClick={() => {
+                                  setExpiryTarget(r);
+                                  setExpiryForm({
+                                    thoi_gian_canh_bao: r.thoi_gian_canh_bao ?? 6,
+                                    don_vi_canh_bao: r.don_vi_canh_bao || 'THANG',
+                                  });
+                                }}
+                              >
+                                <Clock className="h-3.5 w-3.5 text-amber-600" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                title="Chỉnh sửa"
+                                onClick={() => handleOpenEdit(r)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            </>
+                          )}
+                          {canDanhMucDelete && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="text-slate-400 hover:text-red-600 hover:bg-red-50"
+                              onClick={async () => {
+                                if (!window.confirm(`Xóa loại hồ sơ "${r.ten_loai}"?`)) return;
+                                try {
+                                  await deleteLoaiHoSo(r.id);
+                                  toast.success('Đã xóa loại hồ sơ');
+                                } catch (err: any) {
+                                  toast.error(err?.response?.data?.message || 'Không thể xóa');
+                                }
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </div>
-        }
-        open={isCrudModalOpen}
-        onCancel={() => setIsCrudModalOpen(false)}
-        footer={null}
-        destroyOnHidden
-        width={820}
-        style={{ maxWidth: 'calc(100vw - 24px)' }}
-        styles={{ body: { maxHeight: '72dvh', overflowY: 'auto', overflowX: 'hidden' } }}
-      >
-        <Form form={crudForm} layout="vertical" onFinish={handleSaveCrud} className="mt-4">
-          <Row gutter={16}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="ten_loai"
-                label="Tên loại hồ sơ"
-                rules={[{ required: true, message: 'Vui lòng nhập tên loại hồ sơ' }]}
-              >
-                <Input
-                  placeholder="Ví dụ: Hồ sơ thực phẩm bảo vệ sức khỏe"
-                  onChange={(e) => {
-                    if (crudMode === 'create' && !maLoaiEdited) {
-                      crudForm.setFieldValue('ma_loai', toMaLoaiCode(e.target.value));
-                    }
-                  }}
-                />
-              </Form.Item>
-            </Col>
+        </TabsContent>
 
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="ma_loai"
-                label="Mã loại (Viết hoa không dấu)"
-                rules={[
-                  { required: true, message: 'Vui lòng nhập mã loại' },
-                  {
-                    pattern: /^[A-Z0-9_]+$/,
-                    message: 'Chỉ dùng chữ in hoa (A-Z), số (0-9) và dấu gạch dưới (_)',
-                  },
-                ]}
-                extra={
-                  isCodeLocked
-                    ? 'Mã loại bị khóa vì đây là loại mặc định hệ thống hoặc đã có hồ sơ sử dụng'
-                    : 'Ví dụ: THUC_PHAM_THUONG'
-                }
-              >
-                <Input
-                  placeholder="VD: THUC_PHAM_THUONG"
-                  disabled={isCodeLocked}
-                  onChange={(e) => {
-                    setMaLoaiEdited(true);
-                    crudForm.setFieldValue('ma_loai', e.target.value.toUpperCase());
-                  }}
-                />
-              </Form.Item>
-            </Col>
+        <TabsContent value="loai-tai-lieu">
+          <LoaiTaiLieuSettingsPanel />
+        </TabsContent>
 
-            <Col xs={24} sm={12}>
-              <Form.Item name="mo_ta" label="Mô tả ngắn">
-                <Input placeholder="Mô tả phạm vi áp dụng của loại hồ sơ..." />
-              </Form.Item>
-            </Col>
+        <TabsContent value="matrix">
+          <LoaiHoSoTaiLieuMatrixPanel />
+        </TabsContent>
+      </Tabs>
 
-            <Col xs={12} sm={6}>
-              <Form.Item name="mau_sac" label="Màu thẻ hiển thị">
-                <Select>
-                  {LOAI_HO_SO_COLORS.map((c) => (
-                    <Select.Option key={c.value} value={c.value}>
-                      <Tag color={c.antdColor} className="m-0">
-                        {c.label}
-                      </Tag>
-                    </Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-
-            <Col xs={12} sm={6}>
-              <Form.Item name="thu_tu" label="Thứ tự hiển thị">
-                <InputNumber className="w-full" min={0} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={12} sm={8}>
-              <Form.Item
-                name="thoi_gian_canh_bao"
-                label="Thời gian cảnh báo hạn"
-                rules={[{ required: true, type: 'number', min: 1, max: 365 }]}
-              >
-                <InputNumber className="w-full" min={1} max={365} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={12} sm={8}>
-              <Form.Item name="don_vi_canh_bao" label="Đơn vị cảnh báo">
-                <Select>
-                  <Select.Option value="THANG">Tháng (Dương lịch)</Select.Option>
-                  <Select.Option value="NGAY">Ngày</Select.Option>
-                </Select>
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} sm={8}>
-              <Form.Item name="trang_thai" label="Trạng thái" valuePropName="checked">
-                <Switch checkedChildren="Hoạt động" unCheckedChildren="Ngưng hoạt động" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          {builtInSummary && (
-            <Alert
-              type="info"
-              showIcon
-              className="mb-4"
-              message={`Các trường có sẵn của biểu mẫu ${editingLoai?.ma_loai}`}
-              description={
-                <div className="text-xs">
-                  <div>
-                    Hệ thống đã tích hợp sẵn: <strong>{builtInSummary.join(', ')}</strong>.
-                  </div>
-                  <div className="mt-1 text-gray-500">
-                    Nếu cần bổ sung thêm trường mới cho loại hồ sơ này, bạn có thể khai báo ở danh sách bên dưới.
-                  </div>
+      {/* Dialog Thêm / Sửa Loại hồ sơ */}
+      <Dialog open={crudOpen} onOpenChange={setCrudOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{editingLoai ? 'Cập nhật Loại hồ sơ' : 'Thêm mới Loại hồ sơ'}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveCrud} className="flex flex-col min-h-0 flex-1">
+            <div className="px-6 py-4 overflow-y-auto space-y-3.5 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label>Tên loại hồ sơ *</Label>
+                  <Input
+                    required
+                    value={crudForm.ten_loai}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCrudForm((p) => ({
+                        ...p,
+                        ten_loai: val,
+                        ...(!maLoaiEdited ? { ma_loai: toMaLoaiCode(val) } : {}),
+                      }));
+                    }}
+                  />
                 </div>
-              }
-            />
-          )}
+                <div>
+                  <Label>Mã loại *</Label>
+                  <Input
+                    required
+                    disabled={!!editingLoai}
+                    value={crudForm.ma_loai}
+                    onChange={(e) => {
+                      setMaLoaiEdited(true);
+                      setCrudForm((p) => ({ ...p, ma_loai: e.target.value }));
+                    }}
+                  />
+                </div>
+              </div>
 
-          <CustomFieldsBuilder
-            form={crudForm}
-            crudMode={crudMode}
-            existingFields={editingLoai?.cau_hinh_truong}
-            dividerTitle="Cấu hình Trường Thông Tin Đặc Thù"
-            emptyText='Chưa có trường đặc thù tùy chỉnh nào. Bấm "Thêm trường thông tin đặc thù" bên dưới nếu loại hồ sơ này cần nhập dữ liệu riêng.'
-            addButtonText="Thêm trường thông tin đặc thù"
-          />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <Label>Màu hiển thị</Label>
+                  <SelectField
+                    value={crudForm.mau_sac}
+                    onChange={(e) => setCrudForm((p) => ({ ...p, mau_sac: e.target.value }))}
+                  >
+                    {LOAI_HO_SO_COLORS.map((c: any) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+                <div>
+                  <Label>Thứ tự</Label>
+                  <Input
+                    type="number"
+                    value={crudForm.thu_tu}
+                    onChange={(e) => setCrudForm((p) => ({ ...p, thu_tu: Number(e.target.value) }))}
+                  />
+                </div>
+                <div>
+                  <Label>Cảnh báo trước</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={crudForm.thoi_gian_canh_bao}
+                    onChange={(e) =>
+                      setCrudForm((p) => ({ ...p, thoi_gian_canh_bao: Number(e.target.value) }))
+                    }
+                  />
+                </div>
+                <div>
+                  <Label>Đơn vị</Label>
+                  <SelectField
+                    value={crudForm.don_vi_canh_bao}
+                    onChange={(e) => setCrudForm((p) => ({ ...p, don_vi_canh_bao: e.target.value }))}
+                  >
+                    <option value="THANG">Tháng</option>
+                    <option value="NGAY">Ngày</option>
+                  </SelectField>
+                </div>
+              </div>
 
-          <div className="flex justify-end gap-2 pt-5 mt-4 border-t border-gray-100">
-            <Button onClick={() => setIsCrudModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={creating || updating}>
-              {crudMode === 'create' ? 'Tạo loại hồ sơ' : 'Lưu thay đổi'}
-            </Button>
-          </div>
-        </Form>
-      </Modal>
-
-      {/* Modal Chỉnh Sửa Cấu Hình Cảnh Báo Hạn */}
-      <Modal
-        title={
-          <div className="flex items-center gap-2 text-base font-bold text-gray-800">
-            <ClockCircleOutlined className="text-orange-500" />
-            Cấu hình mốc &quot;Sắp hết hạn&quot; - {selectedLoaiForExpiry?.ten_loai}
-          </div>
-        }
-        open={isExpiryModalOpen}
-        onCancel={() => setIsExpiryModalOpen(false)}
-        footer={null}
-        destroyOnHidden
-        width={560}
-        style={{ maxWidth: 'calc(100vw - 24px)' }}
-      >
-        <Form form={expiryForm} layout="vertical" onFinish={handleSaveExpiry} className="mt-4">
-          <div className="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200 flex justify-between items-center">
-            <div>
-              <span className="text-xs text-gray-400 block">Mã loại hồ sơ</span>
-              <span className="font-mono font-bold text-blue-600">{selectedLoaiForExpiry?.ma_loai}</span>
-            </div>
-            <div className="text-right">
-              <span className="text-xs text-gray-400 block">Tên loại hồ sơ</span>
-              <span className="font-semibold text-gray-700">{selectedLoaiForExpiry?.ten_loai}</span>
-            </div>
-          </div>
-
-          <Row gutter={16}>
-            <Col span={14}>
-              <Form.Item
-                name="thoi_gian_canh_bao"
-                label="Thời gian cảnh báo trước hạn"
-                rules={[
-                  { required: true, message: 'Vui lòng nhập thời gian' },
-                  { type: 'number', min: 1, max: 365, message: 'Thời gian từ 1 đến 365' },
-                ]}
-              >
-                <InputNumber className="w-full" min={1} max={365} placeholder="Ví dụ: 6" size="large" />
-              </Form.Item>
-            </Col>
-            <Col span={10}>
-              <Form.Item
-                name="don_vi_canh_bao"
-                label="Đơn vị tính"
-                rules={[{ required: true, message: 'Vui lòng chọn đơn vị' }]}
-              >
-                <Select size="large">
-                  <Select.Option value="THANG">Tháng (Dương lịch)</Select.Option>
-                  <Select.Option value="NGAY">Ngày</Select.Option>
-                </Select>
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg mb-5">
-            <div className="text-xs font-semibold text-amber-800 uppercase tracking-wide flex items-center gap-1.5 mb-1.5">
-              <CalendarOutlined /> Minh họa thời gian thực
-            </div>
-            <div className="text-xs text-amber-900 leading-relaxed">
-              Nếu hồ sơ có ngày hết hạn là <strong className="underline">{preview.expiryStr}</strong>:
-              <br />
-              👉 Hệ thống sẽ chuyển trạng thái sang <strong>&quot;Sắp hết hạn&quot;</strong> và gửi email thông báo từ ngày:{' '}
-              <strong className="text-red-600 bg-white px-1.5 py-0.5 rounded border border-amber-300">
-                {preview.reminderStr}
-              </strong>{' '}
-              (trước {formThoiGian} {formDonVi === 'NGAY' ? 'ngày' : 'tháng'}).
-            </div>
-          </div>
-
-          <Divider className="!my-4" />
-
-          <Form.Item name="dong_bo_tat_ca" valuePropName="checked" className="!mb-4">
-            <div className="flex items-start gap-3 p-3 bg-blue-50/50 border border-blue-100 rounded-lg">
-              <Switch defaultChecked />
               <div>
-                <span className="font-semibold text-gray-800 text-sm block">
-                  Đồng bộ lại trạng thái toàn bộ hồ sơ hiện có
-                </span>
-                <span className="text-xs text-gray-500">
-                  Khi bật, hệ thống sẽ tính lại ngay ngày nhắc hạn và trạng thái cho toàn bộ hồ sơ thuộc loại{' '}
-                  <strong>{selectedLoaiForExpiry?.ten_loai}</strong> đang có trong cơ sở dữ liệu.
-                </span>
+                <Label>Mô tả</Label>
+                <Textarea
+                  rows={2}
+                  value={crudForm.mo_ta}
+                  onChange={(e) => setCrudForm((p) => ({ ...p, mo_ta: e.target.value }))}
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={crudForm.trang_thai}
+                  onCheckedChange={(v) => setCrudForm((p) => ({ ...p, trang_thai: v }))}
+                />
+                <span className="text-xs font-medium text-slate-700">Đang hoạt động</span>
+              </div>
+
+              <CustomFieldsBuilder value={customFields} onChange={setCustomFields} />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCrudOpen(false)}>Hủy</Button>
+              <Button type="submit" disabled={creating || updating}>
+                {(creating || updating) && <Loader2 className="h-4 w-4 animate-spin" />}
+                Lưu
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Cấu hình hạn */}
+      <Dialog open={!!expiryTarget} onOpenChange={(v) => !v && setExpiryTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cảnh báo hết hạn: {expiryTarget?.ten_loai}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSaveExpiry}>
+            <div className="px-6 py-4 grid grid-cols-2 gap-3">
+              <div>
+                <Label>Thời gian cảnh báo *</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  required
+                  value={expiryForm.thoi_gian_canh_bao}
+                  onChange={(e) =>
+                    setExpiryForm((p) => ({ ...p, thoi_gian_canh_bao: Number(e.target.value) }))
+                  }
+                />
+              </div>
+              <div>
+                <Label>Đơn vị</Label>
+                <SelectField
+                  value={expiryForm.don_vi_canh_bao}
+                  onChange={(e) => setExpiryForm((p) => ({ ...p, don_vi_canh_bao: e.target.value }))}
+                >
+                  <option value="THANG">Tháng</option>
+                  <option value="NGAY">Ngày</option>
+                </SelectField>
               </div>
             </div>
-          </Form.Item>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button onClick={() => setIsExpiryModalOpen(false)}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={updatingExpiry} icon={<SyncOutlined />}>
-              Lưu & Áp dụng cấu hình
-            </Button>
-          </div>
-        </Form>
-      </Modal>
-    </div>
-  );
-
-  return (
-    <Tabs
-      defaultActiveKey="loai-ho-so"
-      type="card"
-      items={[
-        {
-          key: 'loai-ho-so',
-          label: (
-            <span className="flex items-center gap-1.5 font-medium">
-              <TagsOutlined />
-              Loại hồ sơ
-            </span>
-          ),
-          children: loaiHoSoSection,
-        },
-        {
-          key: 'loai-tai-lieu',
-          label: (
-            <span className="flex items-center gap-1.5 font-medium">
-              <FileTextOutlined />
-              Nhóm &amp; Loại tài liệu
-            </span>
-          ),
-          children: <LoaiTaiLieuSettingsPanel />,
-        },
-        {
-          key: 'cau-hinh-tai-lieu-loai-ho-so',
-          label: (
-            <span className="flex items-center gap-1.5 font-medium">
-              <SlidersOutlined />
-              Cấu hình theo Loại hồ sơ
-            </span>
-          ),
-          children: <LoaiHoSoTaiLieuMatrixPanel />,
-        },
-      ]}
-    />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setExpiryTarget(null)}>Hủy</Button>
+              <Button type="submit" disabled={updatingExpiry}>
+                {updatingExpiry && <Loader2 className="h-4 w-4 animate-spin" />}
+                Lưu cấu hình
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </Card>
   );
 }

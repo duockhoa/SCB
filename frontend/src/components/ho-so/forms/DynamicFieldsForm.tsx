@@ -1,19 +1,21 @@
 'use client';
 
-import { Form, Input, InputNumber, DatePicker, Select, Row, Col, Divider } from 'antd';
 import type { CustomFieldConfig } from '@/types/ho-so.type';
 import UploadOrLinkInput from '../../common/UploadOrLinkInput';
+import { Input, Label, SelectField, Textarea } from '@/components/ui/input';
 
 interface Props {
   fields: CustomFieldConfig[];
-  fieldPrefix?: string;
+  value?: Record<string, any>;
+  onChange?: (key: string, val: any) => void;
   showFileDivider?: boolean;
   fileDividerTitle?: string;
 }
 
 export default function DynamicFieldsForm({
   fields,
-  fieldPrefix = 'thong_tin_rieng',
+  value = {},
+  onChange,
   showFileDivider = true,
   fileDividerTitle = 'Link Tài Liệu Đặc Thù',
 }: Props) {
@@ -23,65 +25,104 @@ export default function DynamicFieldsForm({
   const fileFields = fields.filter((f) => f.type === 'file');
 
   const renderControl = (field: CustomFieldConfig) => {
+    const val = value?.[field.key] ?? '';
     const placeholder = field.placeholder || `Nhập ${field.label.toLowerCase()}`;
     switch (field.type) {
       case 'textarea':
-        return <Input.TextArea rows={3} placeholder={placeholder} />;
+        return (
+          <Textarea
+            rows={3}
+            required={field.required}
+            placeholder={placeholder}
+            value={String(val)}
+            onChange={(e) => onChange?.(field.key, e.target.value)}
+          />
+        );
       case 'number':
-        return <InputNumber className="w-full" placeholder={placeholder} />;
+        return (
+          <Input
+            type="number"
+            required={field.required}
+            placeholder={placeholder}
+            value={val}
+            onChange={(e) => onChange?.(field.key, e.target.value === '' ? undefined : Number(e.target.value))}
+          />
+        );
       case 'date':
-        return <DatePicker className="w-full" format="DD/MM/YYYY" placeholder={field.placeholder || 'Chọn ngày'} />;
+        return (
+          <Input
+            type="date"
+            required={field.required}
+            value={typeof val === 'string' ? val.slice(0, 10) : ''}
+            onChange={(e) => onChange?.(field.key, e.target.value)}
+          />
+        );
       case 'select':
         return (
-          <Select placeholder={field.placeholder || `Chọn ${field.label.toLowerCase()}`} allowClear>
+          <SelectField
+            required={field.required}
+            value={String(val)}
+            onChange={(e) => onChange?.(field.key, e.target.value)}
+          >
+            <option value="">{field.placeholder || `-- Chọn ${field.label.toLowerCase()} --`}</option>
             {(field.options || []).map((opt) => (
-              <Select.Option key={opt} value={opt}>
+              <option key={opt} value={opt}>
                 {opt}
-              </Select.Option>
+              </option>
             ))}
-          </Select>
+          </SelectField>
         );
       case 'file':
-        return <UploadOrLinkInput placeholder={field.placeholder || 'Dán link hoặc tải file lên...'} />;
+        return (
+          <UploadOrLinkInput
+            value={String(val)}
+            onChange={(v) => onChange?.(field.key, v)}
+            placeholder={field.placeholder || 'Dán link hoặc tải file lên...'}
+          />
+        );
       case 'text':
       default:
-        return <Input placeholder={placeholder} />;
+        return (
+          <Input
+            required={field.required}
+            placeholder={placeholder}
+            value={String(val)}
+            onChange={(e) => onChange?.(field.key, e.target.value)}
+          />
+        );
     }
   };
 
   const renderFieldList = (list: CustomFieldConfig[]) => (
-    <Row gutter={16}>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {list.map((field) => {
-        const desktopSpan = field.colSpan || (field.type === 'textarea' || field.type === 'file' ? 24 : 12);
+        const fullWidth = (field.colSpan || (field.type === 'textarea' || field.type === 'file' ? 24 : 12)) >= 24;
         return (
-          <Col xs={24} sm={desktopSpan} key={field.key}>
-            <Form.Item
-              name={[fieldPrefix, field.key]}
-              label={field.label}
-              rules={field.required ? [{ required: true, message: `Vui lòng nhập ${field.label}` }] : undefined}
-            >
-              {renderControl(field)}
-            </Form.Item>
-          </Col>
+          <div key={field.key} className={fullWidth ? 'sm:col-span-2' : ''}>
+            <Label>
+              {field.label}
+              {field.required ? ' *' : ''}
+            </Label>
+            {renderControl(field)}
+          </div>
         );
       })}
-    </Row>
+    </div>
   );
 
   return (
-    <>
+    <div className="space-y-3">
       {regularFields.length > 0 && renderFieldList(regularFields)}
       {fileFields.length > 0 && (
         <>
           {showFileDivider && (
-            <Divider plain style={{ margin: '12px 0' }}>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-t border-slate-100 pt-3">
               {fileDividerTitle}
-            </Divider>
+            </div>
           )}
           {renderFieldList(fileFields)}
         </>
       )}
-    </>
+    </div>
   );
 }
-

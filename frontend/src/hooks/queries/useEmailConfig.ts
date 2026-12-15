@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { axiosInstance } from '@/services/api';
-import { message } from 'antd';
+import { toast } from 'sonner';
 
 // SMTP Config Hooks
 export const useSmtpConfig = () => {
@@ -21,11 +21,11 @@ export const useUpdateSmtpConfig = () => {
       return data;
     },
     onSuccess: () => {
-      message.success('Lưu cấu hình SMTP thành công');
+      toast.success('Lưu cấu hình SMTP thành công');
       queryClient.invalidateQueries({ queryKey: ['smtpConfig'] });
     },
     onError: (error: any) => {
-      message.error(`Lỗi: ${error.response?.data?.message || error.message}`);
+      toast.error(`Lỗi: ${error.response?.data?.message || error.message}`);
     },
   });
 };
@@ -37,10 +37,10 @@ export const useTestSmtp = () => {
       return data;
     },
     onSuccess: () => {
-      message.success('Gửi email test thành công, vui lòng kiểm tra hộp thư');
+      toast.success('Gửi email test thành công, vui lòng kiểm tra hộp thư');
     },
     onError: (error: any) => {
-      message.error(`Lỗi gửi test: ${error.response?.data?.message || error.message}`);
+      toast.error(`Lỗi gửi test: ${error.response?.data?.message || error.message}`);
     },
   });
 };
@@ -64,11 +64,11 @@ export const useSaveEvents = () => {
       return data;
     },
     onSuccess: () => {
-      message.success('Lưu cấu hình sự kiện thành công');
+      toast.success('Lưu cấu hình sự kiện thành công');
       queryClient.invalidateQueries({ queryKey: ['eventsConfig'] });
     },
     onError: (error: any) => {
-      message.error(`Lỗi: ${error.response?.data?.message || error.message}`);
+      toast.error(`Lỗi: ${error.response?.data?.message || error.message}`);
     },
   });
 };
@@ -92,11 +92,11 @@ export const useAddRecipient = () => {
       return data;
     },
     onSuccess: () => {
-      message.success('Thêm cấu hình nhận mail thành công');
+      toast.success('Thêm cấu hình nhận mail thành công');
       queryClient.invalidateQueries({ queryKey: ['recipients'] });
     },
     onError: (error: any) => {
-      message.error(`Lỗi: ${error.response?.data?.message || error.message}`);
+      toast.error(`Lỗi: ${error.response?.data?.message || error.message}`);
     },
   });
 };
@@ -109,11 +109,11 @@ export const useUpdateRecipient = () => {
       return data;
     },
     onSuccess: () => {
-      message.success('Cập nhật cấu hình nhận mail thành công');
+      toast.success('Cập nhật cấu hình nhận mail thành công');
       queryClient.invalidateQueries({ queryKey: ['recipients'] });
     },
     onError: (error: any) => {
-      message.error(`Lỗi: ${error.response?.data?.message || error.message}`);
+      toast.error(`Lỗi: ${error.response?.data?.message || error.message}`);
     },
   });
 };
@@ -126,11 +126,11 @@ export const useDeleteRecipient = () => {
       return data;
     },
     onSuccess: () => {
-      message.success('Xóa cấu hình nhận mail thành công');
+      toast.success('Xóa cấu hình nhận mail thành công');
       queryClient.invalidateQueries({ queryKey: ['recipients'] });
     },
     onError: (error: any) => {
-      message.error(`Lỗi: ${error.response?.data?.message || error.message}`);
+      toast.error(`Lỗi: ${error.response?.data?.message || error.message}`);
     },
   });
 };

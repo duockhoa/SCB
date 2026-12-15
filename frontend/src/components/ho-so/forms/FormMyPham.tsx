@@ -1,40 +1,63 @@
-import { Form, Input, Row, Col, Divider } from 'antd';
+'use client';
+
 import UploadOrLinkInput from '../../common/UploadOrLinkInput';
+import { Input, Label, Textarea } from '@/components/ui/input';
 
-export default function FormMyPham() {
+interface Props {
+  value: Record<string, any>;
+  onChange: (key: string, val: any) => void;
+}
+
+export default function FormMyPham({ value, onChange }: Props) {
   return (
-    <>
-      <Row gutter={16}>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'nhan_hang']} label="Nhãn hàng">
-            <Input placeholder="Nhập nhãn hàng" />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'dang_my_pham']} label="Dạng mỹ phẩm">
-            <Input placeholder="Nhập dạng mỹ phẩm" />
-          </Form.Item>
-        </Col>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'hs_thay_the_ghi_chu']} label="Hồ sơ bị thay thế / Ghi chú">
-            <Input.TextArea rows={2} placeholder="Nhập thông tin hồ sơ bị thay thế hoặc ghi chú" />
-          </Form.Item>
-        </Col>
-      </Row>
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <Label>Nhãn hàng</Label>
+          <Input
+            placeholder="Nhập nhãn hàng"
+            value={value.nhan_hang || ''}
+            onChange={(e) => onChange('nhan_hang', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Dạng mỹ phẩm</Label>
+          <Input
+            placeholder="Nhập dạng mỹ phẩm"
+            value={value.dang_my_pham || ''}
+            onChange={(e) => onChange('dang_my_pham', e.target.value)}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <Label>Hồ sơ bị thay thế / Ghi chú</Label>
+          <Textarea
+            rows={2}
+            placeholder="Nhập thông tin hồ sơ bị thay thế hoặc ghi chú"
+            value={value.hs_thay_the_ghi_chu || ''}
+            onChange={(e) => onChange('hs_thay_the_ghi_chu', e.target.value)}
+          />
+        </div>
+      </div>
 
-      <Divider  plain style={{ margin: '12px 0' }}>Link Tài Liệu Đặc Thù</Divider>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'phieu_cong_bo_url']} label="Phiếu công bố">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'xn_quang_cao_url']} label="Xác nhận Quảng cáo">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-      </Row>
-    </>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-t border-slate-100 pt-3">
+        Link Tài Liệu Đặc Thù
+      </div>
+      <div className="space-y-3">
+        <div>
+          <Label>Phiếu công bố</Label>
+          <UploadOrLinkInput
+            value={value.phieu_cong_bo_url || ''}
+            onChange={(v) => onChange('phieu_cong_bo_url', v)}
+          />
+        </div>
+        <div>
+          <Label>Xác nhận Quảng cáo</Label>
+          <UploadOrLinkInput
+            value={value.xn_quang_cao_url || ''}
+            onChange={(v) => onChange('xn_quang_cao_url', v)}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

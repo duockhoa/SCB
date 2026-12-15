@@ -37,16 +37,21 @@ export const hoSoService = {
   getById: async (id: number) => axiosInstance.get(`${ENDPOINTS.HO_SO}/${id}`),
   create: async (data: any) => axiosInstance.post(ENDPOINTS.HO_SO, data),
   update: async (id: number, data: any) => axiosInstance.put(`${ENDPOINTS.HO_SO}/${id}`, data),
-  delete: async (id: number) => axiosInstance.delete(`${ENDPOINTS.HO_SO}/${id}`),
+  delete: async (id: number, reason: string) =>
+    axiosInstance.delete(`${ENDPOINTS.HO_SO}/${id}`, { data: { reason } }),
+  restore: async (id: number, reason?: string) =>
+    axiosInstance.post(`${ENDPOINTS.HO_SO}/${id}/restore`, { reason }),
   capSo: async (id: number, data: any) => axiosInstance.patch(`${ENDPOINTS.HO_SO}/${id}/cap-so`, data),
   giaHan: async (id: number, data: any) => axiosInstance.post(`${ENDPOINTS.HO_SO}/${id}/gia-han`, data),
   apDungQuyDinh: async (id: number, data: any) => axiosInstance.patch(`${ENDPOINTS.HO_SO}/${id}/quy-dinh-tam-thoi`, data),
   thayThe: async (id: number, data: any) => axiosInstance.post(`${ENDPOINTS.HO_SO}/${id}/thay-the`, data),
   thayDoi: async (id: number, data: any) => axiosInstance.post(`${ENDPOINTS.HO_SO}/${id}/thay-doi`, data),
   updateLichSuThayDoi: async (id: number, lichSuId: number, data: any) => axiosInstance.patch(`${ENDPOINTS.HO_SO}/${id}/lich-su-thay-doi/${lichSuId}`, data),
-  deleteLichSuThayDoi: async (id: number, lichSuId: number) => axiosInstance.delete(`${ENDPOINTS.HO_SO}/${id}/lich-su-thay-doi/${lichSuId}`),
+  deleteLichSuThayDoi: async (id: number, lichSuId: number, reason?: string) =>
+    axiosInstance.delete(`${ENDPOINTS.HO_SO}/${id}/lich-su-thay-doi/${lichSuId}`, { data: { reason } }),
   addTaiLieu: async (id: number, data: TaiLieuPayload) => axiosInstance.post(`${ENDPOINTS.HO_SO}/${id}/tai-lieu`, data),
   updateTaiLieu: async (id: number, taiLieuId: number, data: UpdateTaiLieuPayload) => axiosInstance.patch(`${ENDPOINTS.HO_SO}/${id}/tai-lieu/${taiLieuId}`, data),
   replaceTaiLieu: async (id: number, taiLieuId: number, data: ReplaceTaiLieuPayload) => axiosInstance.post(`${ENDPOINTS.HO_SO}/${id}/tai-lieu/${taiLieuId}/thay-the`, data),
-  deleteTaiLieu: async (id: number, taiLieuId: number) => axiosInstance.delete(`${ENDPOINTS.HO_SO}/${id}/tai-lieu/${taiLieuId}`),
+  deleteTaiLieu: async (id: number, taiLieuId: number, reason: string) =>
+    axiosInstance.delete(`${ENDPOINTS.HO_SO}/${id}/tai-lieu/${taiLieuId}`, { data: { reason } }),
 };

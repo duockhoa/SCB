@@ -2,42 +2,31 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
-  App,
-  Badge,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  Empty,
-  Row,
-  Select,
-  Space,
-  Switch,
-  Tag,
-  Typography,
-} from 'antd';
-import {
-  CheckSquareOutlined,
-  CopyOutlined,
-  FileTextOutlined,
-  FolderOpenOutlined,
-  InfoCircleOutlined,
-  ReloadOutlined,
-  SaveOutlined,
-  SlidersOutlined,
-  UndoOutlined,
-} from '@ant-design/icons';
+  Sliders,
+  FolderOpen,
+  FileText,
+  Save,
+  Undo2,
+  RefreshCw,
+  Copy,
+  CheckSquare,
+  Loader2,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import {
   useLoaiHoSoList,
   useNhomTaiLieuList,
   useUpdateLoaiHoSoTaiLieuConfig,
 } from '@/hooks/queries/useDanhMuc';
 import { usePermissions } from '@/hooks/usePermissions';
-import type { LoaiHoSo, LoaiTaiLieu, NhomTaiLieu } from '@/types/ho-so.type';
-import { getLoaiHoSoAntdColor } from '@/utils/loai-ho-so';
-
-const { Title, Text } = Typography;
+import type { LoaiHoSo, NhomTaiLieu } from '@/types/ho-so.type';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { SelectField } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Skeleton } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 function isEnabledForLoaiHoSo(
   item: { ap_dung_tat_ca?: boolean; loai_ho_so_ids?: number[] },
@@ -50,17 +39,12 @@ function isEnabledForLoaiHoSo(
 function getConfigSetsForLoaiHoSo(groups: NhomTaiLieu[], loaiHoSoId: number) {
   const nhomIds = new Set<number>();
   const loaiIds = new Set<number>();
-
   for (const g of groups) {
     if (g.trang_thai === false) continue;
-    if (isEnabledForLoaiHoSo(g, loaiHoSoId)) {
-      nhomIds.add(g.id);
-    }
+    if (isEnabledForLoaiHoSo(g, loaiHoSoId)) nhomIds.add(g.id);
     for (const lt of g.loai_tai_lieu || []) {
       if (lt.trang_thai === false) continue;
-      if (isEnabledForLoaiHoSo(lt, loaiHoSoId)) {
-        loaiIds.add(lt.id);
-      }
+      if (isEnabledForLoaiHoSo(lt, loaiHoSoId)) loaiIds.add(lt.id);
     }
   }
   return { nhomIds, loaiIds };
@@ -68,17 +52,15 @@ function getConfigSetsForLoaiHoSo(groups: NhomTaiLieu[], loaiHoSoId: number) {
 
 function setsEqual(a: Set<number>, b: Set<number>): boolean {
   if (a.size !== b.size) return false;
-  for (const val of a) {
-    if (!b.has(val)) return false;
-  }
+  for (const val of a) if (!b.has(val)) return false;
   return true;
 }
 
 export default function LoaiHoSoTaiLieuMatrixPanel() {
-  const { message } = App.useApp();
   const { canDanhMucUpdate } = usePermissions();
 
-  const { data: loaiHoSoRes, isLoading: loadingLoaiHoSo, refetch: refetchLoaiHoSo } = useLoaiHoSoList(true);
+  const { data: loaiHoSoRes, isLoading: loadingLoaiHoSo, refetch: refetchLoaiHoSo } =
+    useLoaiHoSoList(true);
   const { data: nhomRes, isLoading: loadingNhom, refetch: refetchNhom } = useNhomTaiLieuList({
     includeInactive: false,
   });
@@ -121,82 +103,57 @@ export default function LoaiHoSoTaiLieuMatrixPanel() {
   }, [serverConfig]);
 
   const isDirty = useMemo(
-    () =>
-      !setsEqual(draftNhomIds, serverConfig.nhomIds) ||
-      !setsEqual(draftLoaiIds, serverConfig.loaiIds),
+    () => !setsEqual(draftNhomIds, serverConfig.nhomIds) || !setsEqual(draftLoaiIds, serverConfig.loaiIds),
     [draftNhomIds, draftLoaiIds, serverConfig],
   );
 
-  const totalActiveTypesCount = useMemo(
-    () => activeGroups.reduce((acc, g) => acc + (g.loai_tai_lieu?.length || 0), 0),
-    [activeGroups],
-  );
-
-  const effectiveSelectedTypesCount = useMemo(() => {
-    let count = 0;
-    for (const g of activeGroups) {
-      if (!draftNhomIds.has(g.id)) continue;
-      for (const lt of g.loai_tai_lieu || []) {
-        if (draftLoaiIds.has(lt.id)) count++;
-      }
+  const toggleGroup = (group: NhomTaiLieu, enabled: boolean) => {
+    const nextNhom = new Set(draftNhomIds);
+    const nextLoai = new Set(draftLoaiIds);
+    if (enabled) {
+      nextNhom.add(group.id);
+      (group.loai_tai_lieu || []).forEach((lt) => {
+        if (lt.trang_thai !== false) nextLoai.add(lt.id);
+      });
+    } else {
+      nextNhom.delete(group.id);
+      (group.loai_tai_lieu || []).forEach((lt) => nextLoai.delete(lt.id));
     }
-    return count;
-  }, [activeGroups, draftNhomIds, draftLoaiIds]);
+    setDraftNhomIds(nextNhom);
+    setDraftLoaiIds(nextLoai);
+  };
 
-  const handleToggleGroup = (group: NhomTaiLieu, checked: boolean) => {
-    setDraftNhomIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(group.id);
-      else next.delete(group.id);
-      return next;
-    });
-
-    // Khi bật lại 1 nhóm chưa có loại nào được tick, mặc định tick các loại đang áp dụng
+  const toggleDocType = (group: NhomTaiLieu, docId: number, checked: boolean) => {
+    const nextNhom = new Set(draftNhomIds);
+    const nextLoai = new Set(draftLoaiIds);
     if (checked) {
-      const types = group.loai_tai_lieu || [];
-      const hasAnyChecked = types.some((lt) => draftLoaiIds.has(lt.id));
-      if (!hasAnyChecked && types.length > 0) {
-        setDraftLoaiIds((prev) => {
-          const next = new Set(prev);
-          for (const lt of types) next.add(lt.id);
-          return next;
-        });
-      }
+      nextLoai.add(docId);
+      nextNhom.add(group.id);
+    } else {
+      nextLoai.delete(docId);
     }
+    setDraftNhomIds(nextNhom);
+    setDraftLoaiIds(nextLoai);
   };
 
-  const handleToggleType = (loaiId: number, checked: boolean) => {
-    setDraftLoaiIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(loaiId);
-      else next.delete(loaiId);
-      return next;
+  const handleSelectAll = () => {
+    const nextNhom = new Set<number>();
+    const nextLoai = new Set<number>();
+    activeGroups.forEach((g) => {
+      nextNhom.add(g.id);
+      (g.loai_tai_lieu || []).forEach((lt) => {
+        if (lt.trang_thai !== false) nextLoai.add(lt.id);
+      });
     });
+    setDraftNhomIds(nextNhom);
+    setDraftLoaiIds(nextLoai);
   };
 
-  const handleSelectAllInGroup = (group: NhomTaiLieu, selectAll: boolean) => {
-    const types = group.loai_tai_lieu || [];
-    setDraftLoaiIds((prev) => {
-      const next = new Set(prev);
-      for (const lt of types) {
-        if (selectAll) next.add(lt.id);
-        else next.delete(lt.id);
-      }
-      return next;
-    });
-  };
-
-  const handleCopyFrom = (sourceLoaiHoSoId: number) => {
-    const copied = getConfigSetsForLoaiHoSo(activeGroups, sourceLoaiHoSoId);
-    setDraftNhomIds(new Set(copied.nhomIds));
-    setDraftLoaiIds(new Set(copied.loaiIds));
-    const sourceName = loaiHoSoList.find((l) => l.id === sourceLoaiHoSoId)?.ten_loai || '';
-    message.info(`Đã sao chép cấu hình từ "${sourceName}". Nhấn "Lưu cấu hình" để áp dụng.`);
-  };
-
-  const handleReset = () => {
-    setDraftNhomIds(new Set(serverConfig.nhomIds));
-    setDraftLoaiIds(new Set(serverConfig.loaiIds));
+  const handleCopyFrom = (sourceId: number) => {
+    const cfg = getConfigSetsForLoaiHoSo(activeGroups, sourceId);
+    setDraftNhomIds(new Set(cfg.nhomIds));
+    setDraftLoaiIds(new Set(cfg.loaiIds));
+    toast.info('Đã sao chép cấu hình, bấm Lưu để áp dụng');
   };
 
   const handleSave = async () => {
@@ -205,300 +162,173 @@ export default function LoaiHoSoTaiLieuMatrixPanel() {
       await saveConfig({
         id: activeSelectedId,
         data: {
-          nhom_tai_lieu_ids: [...draftNhomIds],
-          loai_tai_lieu_ids: [...draftLoaiIds],
+          nhom_tai_lieu_ids: Array.from(draftNhomIds),
+          loai_tai_lieu_ids: Array.from(draftLoaiIds),
         },
       });
-      message.success(`Đã lưu cấu hình tài liệu cho "${selectedLoaiHoSo?.ten_loai}"!`);
-    } catch (error: unknown) {
-      const msg = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data
-        ?.message;
-      message.error(Array.isArray(msg) ? msg.join(', ') : msg || 'Lỗi khi lưu cấu hình');
+      toast.success(`Đã lưu cấu hình tài liệu cho ${selectedLoaiHoSo?.ten_loai || ''}`);
+      refetchNhom();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Lỗi khi lưu cấu hình');
     }
   };
 
-  const handleRefresh = () => {
-    refetchLoaiHoSo();
-    refetchNhom();
-  };
+  if (loadingLoaiHoSo || loadingNhom) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-4">
-      <Card
-        className="rounded-xl border border-gray-200 shadow-sm"
-        styles={{ body: { padding: '16px 20px' } }}
-      >
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
-          <div>
-            <Title level={4} className="!m-0 text-gray-800 flex items-center gap-2">
-              <SlidersOutlined className="text-blue-500" />
-              Cấu hình Nhóm &amp; Loại tài liệu theo từng Loại hồ sơ
-            </Title>
-            <Text type="secondary" className="text-sm">
-              Chọn từng loại hồ sơ để bật/tắt các nhóm tài liệu hiển thị và chọn chính xác những loại tài liệu cần có trong từng nhóm — tránh hiển thị dư thừa các mục &quot;Chưa tải lên&quot;.
-            </Text>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* Cột trái: Danh sách Loại hồ sơ */}
+      <Card className="lg:col-span-4 p-3 space-y-1.5">
+        <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Chọn Loại hồ sơ ({loaiHoSoList.length})
+        </div>
+        {loaiHoSoList.map((loai) => {
+          const active = loai.id === activeSelectedId;
+          const cfg = getConfigSetsForLoaiHoSo(activeGroups, loai.id);
+          return (
+            <button
+              key={loai.id}
+              type="button"
+              onClick={() => setSelectedLoaiHoSoId(loai.id)}
+              className={cn(
+                'w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition-all cursor-pointer border',
+                active
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  : 'bg-white border-transparent hover:bg-slate-50 text-slate-700',
+              )}
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold truncate">{loai.ten_loai}</div>
+                <div className="text-[10px] font-mono text-slate-400">{loai.ma_loai}</div>
+              </div>
+              <Badge variant="secondary" className="tabular-nums shrink-0 text-[10px]">
+                {cfg.loaiIds.size} TL
+              </Badge>
+            </button>
+          );
+        })}
+      </Card>
+
+      {/* Cột phải: Cấu hình nhóm & loại tài liệu */}
+      <Card className="lg:col-span-8 p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <Sliders className="h-4 w-4 text-emerald-600" />
+            <span className="text-sm font-semibold text-slate-900">
+              {selectedLoaiHoSo?.ten_loai || 'Chọn loại hồ sơ'}
+            </span>
+            {isDirty && <Badge variant="warning">Chưa lưu</Badge>}
           </div>
-          <Button icon={<ReloadOutlined />} onClick={handleRefresh} loading={loadingLoaiHoSo || loadingNhom}>
-            Làm mới
-          </Button>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {canDanhMucUpdate && (
+              <>
+                <SelectField
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) handleCopyFrom(Number(e.target.value));
+                  }}
+                  className="h-8 text-xs w-44"
+                >
+                  <option value="">Sao chép từ loại khác...</option>
+                  {loaiHoSoList
+                    .filter((l) => l.id !== activeSelectedId)
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.ten_loai}
+                      </option>
+                    ))}
+                </SelectField>
+                <Button size="xs" variant="outline" onClick={handleSelectAll}>
+                  <CheckSquare className="h-3.5 w-3.5" /> Chọn hết
+                </Button>
+                {isDirty && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      setDraftNhomIds(new Set(serverConfig.nhomIds));
+                      setDraftLoaiIds(new Set(serverConfig.loaiIds));
+                    }}
+                  >
+                    <Undo2 className="h-3.5 w-3.5" /> Hoàn tác
+                  </Button>
+                )}
+                <Button size="xs" disabled={!isDirty || saving} onClick={handleSave}>
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  Lưu cấu hình
+                </Button>
+              </>
+            )}
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => {
+                refetchLoaiHoSo();
+                refetchNhom();
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
 
-        <Alert
-          type="info"
-          showIcon
-          icon={<InfoCircleOutlined />}
-          className="mb-4"
-          message="Mỗi loại hồ sơ có thể có bộ nhóm tài liệu và trường tài liệu riêng biệt"
-          description="Khi bạn tắt 1 nhóm hoặc bỏ chọn 1 loại tài liệu ở đây, trang chi tiết hồ sơ của loại hồ sơ đó sẽ chỉ hiển thị đúng những nhóm và loại tài liệu đã chọn (các tài liệu đã upload trước đây nếu có vẫn được bảo toàn ở mục Tài liệu khác)."
-        />
-
-        {loaiHoSoList.length === 0 ? (
-          <Empty description="Chưa có loại hồ sơ nào" />
-        ) : (
-          <Row gutter={[16, 16]}>
-            {/* Cột trái: Danh sách Loại hồ sơ */}
-            <Col xs={24} lg={7} xl={6}>
-              <div className="border border-slate-200 rounded-xl bg-slate-50/70 p-2.5 space-y-1.5">
-                <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Chọn loại hồ sơ ({loaiHoSoList.length})
-                </div>
-                {loaiHoSoList.map((loai) => {
-                  const isSelected = loai.id === activeSelectedId;
-                  const cfg = getConfigSetsForLoaiHoSo(activeGroups, loai.id);
-                  const activeTypeCount = activeGroups.reduce((sum, g) => {
-                    if (!cfg.nhomIds.has(g.id)) return sum;
-                    return (
-                      sum + (g.loai_tai_lieu || []).filter((lt) => cfg.loaiIds.has(lt.id)).length
-                    );
-                  }, 0);
-
-                  return (
-                    <button
-                      key={loai.id}
-                      type="button"
-                      onClick={() => setSelectedLoaiHoSoId(loai.id)}
-                      className={`w-full text-left rounded-lg px-3 py-2.5 border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-white border-blue-500 shadow-xs ring-1 ring-blue-500/20'
-                          : 'bg-transparent border-transparent hover:bg-white/80 hover:border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <Tag
-                          color={getLoaiHoSoAntdColor(loai.ma_loai, loai.mau_sac)}
-                          className="m-0 font-semibold text-xs"
-                        >
-                          {loai.ten_loai}
-                        </Tag>
-                        {loai.trang_thai === false && (
-                          <Tag color="default" className="m-0 text-[10px]">
-                            Ngưng
-                          </Tag>
-                        )}
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                        <span className="font-mono">{loai.ma_loai}</span>
-                        <span>
-                          {cfg.nhomIds.size} nhóm • {activeTypeCount} loại
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </Col>
-
-            {/* Cột phải: Ma trận nhóm & loại tài liệu cho loại hồ sơ đang chọn */}
-            <Col xs={24} lg={17} xl={18}>
-              {selectedLoaiHoSo && (
-                <div className="border border-slate-200 rounded-xl bg-white p-4 space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Tag
-                          color={getLoaiHoSoAntdColor(
-                            selectedLoaiHoSo.ma_loai,
-                            selectedLoaiHoSo.mau_sac,
-                          )}
-                          className="m-0 text-sm font-semibold px-2.5 py-0.5"
-                        >
-                          {selectedLoaiHoSo.ten_loai}
-                        </Tag>
-                        <Text type="secondary" className="text-xs font-mono">
-                          ({selectedLoaiHoSo.ma_loai})
-                        </Text>
-                        {isDirty && (
-                          <Tag color="warning" className="m-0 text-xs">
-                            Chưa lưu thay đổi
-                          </Tag>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-1">
-                        Đang bật <strong>{draftNhomIds.size}</strong>/{activeGroups.length} nhóm tài liệu
-                        {' • '}
-                        <strong>{effectiveSelectedTypesCount}</strong>/{totalActiveTypesCount} loại tài liệu hiển thị
-                      </div>
-                    </div>
-
-                    <Space wrap size="small">
-                      <Select
-                        placeholder={
-                          <span className="inline-flex items-center gap-1">
-                            <CopyOutlined /> Sao chép từ loại khác...
-                          </span>
-                        }
-                        style={{ minWidth: 210 }}
-                        size="middle"
-                        value={null}
-                        disabled={!canDanhMucUpdate}
-                        onChange={(val: number) => handleCopyFrom(val)}
-                        options={loaiHoSoList
-                          .filter((item) => item.id !== selectedLoaiHoSo.id)
-                          .map((item) => ({
-                            value: item.id,
-                            label: item.ten_loai,
-                          }))}
-                      />
-                      {isDirty && (
-                        <Button icon={<UndoOutlined />} onClick={handleReset} disabled={saving}>
-                          Khôi phục
-                        </Button>
-                      )}
-                      {canDanhMucUpdate && (
-                        <Button
-                          type="primary"
-                          icon={<SaveOutlined />}
-                          loading={saving}
-                          disabled={!isDirty}
-                          onClick={handleSave}
-                        >
-                          Lưu cấu hình
-                        </Button>
-                      )}
-                    </Space>
+        <div className="space-y-3">
+          {activeGroups.map((group) => {
+            const groupOn = draftNhomIds.has(group.id);
+            const activeDocs = (group.loai_tai_lieu || []).filter((d) => d.trang_thai !== false);
+            return (
+              <div
+                key={group.id}
+                className={cn(
+                  'rounded-xl border overflow-hidden transition-colors',
+                  groupOn ? 'border-emerald-200 bg-white' : 'border-slate-200/70 bg-slate-50/50 opacity-75',
+                )}
+              >
+                <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50/80 border-b border-slate-100">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                    <FolderOpen className="h-4 w-4 text-emerald-600" />
+                    <span>{group.ten_nhom}</span>
+                    <Badge variant="outline" className="font-mono text-[10px] py-0">{group.ma_nhom}</Badge>
                   </div>
-
-                  {activeGroups.length === 0 ? (
-                    <Empty description="Chưa có nhóm tài liệu nào đang hoạt động" />
-                  ) : (
-                    <div className="space-y-3">
-                      {activeGroups.map((group) => {
-                        const groupEnabled = draftNhomIds.has(group.id);
-                        const typesInGroup: LoaiTaiLieu[] = (group.loai_tai_lieu || []).filter(
-                          (lt) => lt.trang_thai !== false,
-                        );
-                        const selectedInGroupCount = typesInGroup.filter((lt) =>
-                          draftLoaiIds.has(lt.id),
-                        ).length;
-                        const allSelected =
-                          typesInGroup.length > 0 && selectedInGroupCount === typesInGroup.length;
-
-                        return (
-                          <div
-                            key={group.id}
-                            className={`rounded-xl border p-3.5 transition-colors ${
-                              groupEnabled
-                                ? 'border-slate-200 bg-white'
-                                : 'border-dashed border-slate-200 bg-slate-50/70 opacity-75'
-                            }`}
-                          >
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                              <div className="flex items-start gap-2.5 min-w-0">
-                                <Switch
-                                  checked={groupEnabled}
-                                  disabled={!canDanhMucUpdate}
-                                  onChange={(checked) => handleToggleGroup(group, checked)}
-                                  className="mt-0.5 shrink-0"
-                                />
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <FolderOpenOutlined className="text-slate-400" />
-                                    <Tag
-                                      color={getLoaiHoSoAntdColor(group.ma_nhom, group.mau_sac)}
-                                      className="m-0 font-semibold text-xs px-2 py-0.5"
-                                    >
-                                      {group.ten_nhom}
-                                    </Tag>
-                                    <Badge
-                                      count={`${selectedInGroupCount}/${typesInGroup.length}`}
-                                      color={groupEnabled && selectedInGroupCount > 0 ? '#1677ff' : '#94a3b8'}
-                                      style={{ boxShadow: 'none' }}
-                                    />
-                                  </div>
-                                  {group.mo_ta && (
-                                    <div className="text-xs text-slate-400 mt-1">{group.mo_ta}</div>
-                                  )}
-                                </div>
-                              </div>
-
-                              {groupEnabled && typesInGroup.length > 0 && canDanhMucUpdate && (
-                                <Button
-                                  size="small"
-                                  type="link"
-                                  icon={<CheckSquareOutlined />}
-                                  onClick={() => handleSelectAllInGroup(group, !allSelected)}
-                                  className="!px-1 self-start sm:self-center shrink-0"
-                                >
-                                  {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
-                                </Button>
-                              )}
-                            </div>
-
-                            {!groupEnabled ? (
-                              <div className="text-xs text-slate-400 italic mt-2 pl-11">
-                                Nhóm tài liệu này đang ẩn đối với &quot;{selectedLoaiHoSo.ten_loai}&quot;.
-                              </div>
-                            ) : typesInGroup.length === 0 ? (
-                              <div className="text-xs text-slate-400 italic mt-2 pl-11">
-                                Nhóm này chưa có loại tài liệu nào. Hãy thêm loại tài liệu ở tab &quot;Nhóm &amp; Loại tài liệu&quot;.
-                              </div>
-                            ) : (
-                              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 mt-3 pl-0 sm:pl-11">
-                                {typesInGroup.map((loai) => {
-                                  const checked = draftLoaiIds.has(loai.id);
-                                  return (
-                                    <label
-                                      key={loai.id}
-                                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                                        checked
-                                          ? 'border-blue-300 bg-blue-50/40'
-                                          : 'border-slate-200 bg-slate-50/40 hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      <Checkbox
-                                        checked={checked}
-                                        disabled={!canDanhMucUpdate}
-                                        onChange={(e) => handleToggleType(loai.id, e.target.checked)}
-                                        className="mt-0.5"
-                                      />
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                          <FileTextOutlined className="text-slate-400 text-xs" />
-                                          <span className="text-xs font-semibold text-slate-800 break-words">
-                                            {loai.ten_loai_tai_lieu}
-                                          </span>
-                                        </div>
-                                        <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                                          {loai.ma_loai_tai_lieu}
-                                        </div>
-                                      </div>
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <Switch
+                    disabled={!canDanhMucUpdate}
+                    checked={groupOn}
+                    onCheckedChange={(v) => toggleGroup(group, v)}
+                  />
                 </div>
-              )}
-            </Col>
-          </Row>
-        )}
+                {activeDocs.length > 0 && (
+                  <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {activeDocs.map((doc) => (
+                      <label
+                        key={doc.id}
+                        className="flex items-center gap-2 rounded-lg border border-slate-100 bg-white px-2.5 py-2 text-xs text-slate-700 cursor-pointer hover:border-emerald-200"
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={!canDanhMucUpdate}
+                          checked={draftLoaiIds.has(doc.id)}
+                          onChange={(e) => toggleDocType(group, doc.id, e.target.checked)}
+                          className="h-4 w-4 accent-emerald-600"
+                        />
+                        <FileText className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{doc.ten_loai_tai_lieu}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </Card>
     </div>
   );
 }
-

@@ -42,6 +42,24 @@ export const usePermissions = () => {
       canCongTyUpdate: false,
       canCongTyDelete: false,
       canManageCompany: false,
+      // Giấy chứng nhận & Pháp lý cơ sở
+      canGcnView: false,
+      canGcnCreate: false,
+      canGcnUpdate: false,
+      canGcnDelete: false,
+      canGcnUpload: false,
+      canGcnLichSuView: false,
+      canGcnLichSuCreate: false,
+      canGcnLichSuDelete: false,
+      canGcnLichSu: false,
+      canGcnCoSoView: false,
+      canGcnCoSoManage: false,
+      canGcnLoaiView: false,
+      canGcnLoaiManage: false,
+      canGcnCoQuanView: false,
+      canGcnCoQuanManage: false,
+      canGcnCoQuan: false,
+      canGcnExport: false,
       // Danh mục
       canDanhMucView: false,
       canDanhMucCreate: false,
@@ -174,6 +192,32 @@ export const usePermissions = () => {
   const canCongTyDelete = hasPermission('CONG_TY_DELETE') || hasPermission('CONG_TY_MANAGE');
   const canManageCompany = canCongTyCreate || canCongTyUpdate || canCongTyDelete;
 
+  // 4b. Phân hệ Giấy chứng nhận & Pháp lý cơ sở
+  const canGcnCreate = hasPermission('GCN_CREATE');
+  const canGcnUpdate = hasPermission('GCN_UPDATE');
+  const canGcnDelete = hasPermission('GCN_DELETE');
+  const canGcnUpload = hasPermission('GCN_UPLOAD') || canGcnUpdate;
+  const canGcnLichSuCreate = hasPermission('GCN_LICH_SU_CREATE') || hasPermission('GCN_LICH_SU_MANAGE');
+  const canGcnLichSuDelete = hasPermission('GCN_LICH_SU_DELETE') || hasPermission('GCN_LICH_SU_MANAGE');
+  const canGcnLichSuView = hasPermission('GCN_LICH_SU_VIEW') || canGcnLichSuCreate || canGcnLichSuDelete || hasPermission('GCN_VIEW');
+  const canGcnLichSu = canGcnLichSuCreate || canGcnLichSuDelete;
+
+  const canGcnCoSoManage = hasPermission('GCN_CO_SO_MANAGE');
+  const canGcnCoSoView = hasPermission('GCN_CO_SO_VIEW') || canGcnCoSoManage;
+  const canGcnLoaiManage = hasPermission('GCN_LOAI_MANAGE');
+  const canGcnLoaiView = hasPermission('GCN_LOAI_VIEW') || canGcnLoaiManage;
+  const canGcnCoQuanManage = hasPermission('GCN_CO_QUAN_MANAGE');
+  const canGcnCoQuanView = hasPermission('GCN_CO_QUAN_VIEW') || canGcnCoQuanManage;
+  const canGcnCoQuan = canGcnCoQuanManage;
+  const canGcnExport = hasPermission('GCN_EXPORT');
+  const canGcnView =
+    hasPermission('GCN_VIEW') ||
+    canGcnCreate ||
+    canGcnUpdate ||
+    canGcnUpload ||
+    canGcnDelete ||
+    canGcnLichSu;
+
   // 5. Phân hệ Danh mục Cơ sở
   const canDanhMucView = hasPermission('DANH_MUC_VIEW') || hasPermission('DANH_MUC_MANAGE');
   const canDanhMucCreate = hasPermission('DANH_MUC_CREATE') || hasPermission('DANH_MUC_MANAGE');
@@ -235,6 +279,24 @@ export const usePermissions = () => {
     canCongTyUpdate,
     canCongTyDelete,
     canManageCompany,
+    // Giấy chứng nhận & Pháp lý cơ sở
+    canGcnView,
+    canGcnCreate,
+    canGcnUpdate,
+    canGcnDelete,
+    canGcnUpload,
+    canGcnLichSuView,
+    canGcnLichSuCreate,
+    canGcnLichSuDelete,
+    canGcnLichSu,
+    canGcnCoSoView,
+    canGcnCoSoManage,
+    canGcnLoaiView,
+    canGcnLoaiManage,
+    canGcnCoQuanView,
+    canGcnCoQuanManage,
+    canGcnCoQuan,
+    canGcnExport,
     // Danh mục
     canDanhMucView,
     canDanhMucCreate,

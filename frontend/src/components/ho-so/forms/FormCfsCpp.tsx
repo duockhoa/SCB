@@ -1,33 +1,48 @@
-import { Form, Input, Row, Col, Select, Divider } from 'antd';
+'use client';
+
 import UploadOrLinkInput from '../../common/UploadOrLinkInput';
+import { Input, Label, SelectField } from '@/components/ui/input';
 
-export default function FormCfsCpp() {
+interface Props {
+  value: Record<string, any>;
+  onChange: (key: string, val: any) => void;
+}
+
+export default function FormCfsCpp({ value, onChange }: Props) {
   return (
-    <>
-      <Row gutter={16}>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'loai_hinh']} label="Loại hình">
-            <Select placeholder="Chọn loại hình">
-              <Select.Option value="CPP">CPP</Select.Option>
-              <Select.Option value="CFS">CFS</Select.Option>
-            </Select>
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'nuoc_xuat_khau']} label="Nước xuất khẩu">
-            <Input placeholder="Nhập nước xuất khẩu" />
-          </Form.Item>
-        </Col>
-      </Row>
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <Label>Loại hình</Label>
+          <SelectField
+            value={value.loai_hinh || ''}
+            onChange={(e) => onChange('loai_hinh', e.target.value)}
+          >
+            <option value="">-- Chọn loại hình --</option>
+            <option value="CPP">CPP</option>
+            <option value="CFS">CFS</option>
+          </SelectField>
+        </div>
+        <div>
+          <Label>Nước xuất khẩu</Label>
+          <Input
+            placeholder="Nhập nước xuất khẩu"
+            value={value.nuoc_xuat_khau || ''}
+            onChange={(e) => onChange('nuoc_xuat_khau', e.target.value)}
+          />
+        </div>
+      </div>
 
-      <Divider  plain style={{ margin: '12px 0' }}>Link Tài Liệu Đặc Thù</Divider>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'cong_van_cap_url']} label="Công văn cấp">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-      </Row>
-    </>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-t border-slate-100 pt-3">
+        Link Tài Liệu Đặc Thù
+      </div>
+      <div>
+        <Label>Công văn cấp</Label>
+        <UploadOrLinkInput
+          value={value.cong_van_cap_url || ''}
+          onChange={(v) => onChange('cong_van_cap_url', v)}
+        />
+      </div>
+    </div>
   );
 }

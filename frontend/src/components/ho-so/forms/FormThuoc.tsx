@@ -1,55 +1,78 @@
-import { Form, Input, Row, Col, Divider } from 'antd';
+'use client';
+
 import UploadOrLinkInput from '../../common/UploadOrLinkInput';
+import { Input, Label, Textarea } from '@/components/ui/input';
 
-export default function FormThuoc() {
+interface Props {
+  value: Record<string, any>;
+  onChange: (key: string, val: any) => void;
+}
+
+export default function FormThuoc({ value, onChange }: Props) {
   return (
-    <>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'hoat_chat_ham_luong']} label="Hoạt chất - Hàm lượng">
-            <Input.TextArea rows={2} placeholder="Nhập hoạt chất và hàm lượng" />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'bao_che']} label="Dạng bào chế">
-            <Input placeholder="Nhập dạng bào chế" />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'quy_cach_dong_goi']} label="Quy cách đóng gói">
-            <Input placeholder="Nhập quy cách đóng gói" />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'dot_cap_so']} label="Đợt cấp số">
-            <Input placeholder="Nhập đợt cấp số" />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'gia_han']} label="Gia hạn">
-            <Input placeholder="Nhập thông tin gia hạn" />
-          </Form.Item>
-        </Col>
-      </Row>
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="sm:col-span-2">
+          <Label>Hoạt chất - Hàm lượng</Label>
+          <Textarea
+            rows={2}
+            placeholder="Nhập hoạt chất và hàm lượng"
+            value={value.hoat_chat_ham_luong || ''}
+            onChange={(e) => onChange('hoat_chat_ham_luong', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Dạng bào chế</Label>
+          <Input
+            placeholder="Nhập dạng bào chế"
+            value={value.bao_che || ''}
+            onChange={(e) => onChange('bao_che', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Quy cách đóng gói</Label>
+          <Input
+            placeholder="Nhập quy cách đóng gói"
+            value={value.quy_cach_dong_goi || ''}
+            onChange={(e) => onChange('quy_cach_dong_goi', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Đợt cấp số</Label>
+          <Input
+            placeholder="Nhập đợt cấp số"
+            value={value.dot_cap_so || ''}
+            onChange={(e) => onChange('dot_cap_so', e.target.value)}
+          />
+        </div>
+        <div>
+          <Label>Gia hạn</Label>
+          <Input
+            placeholder="Nhập thông tin gia hạn"
+            value={value.gia_han || ''}
+            onChange={(e) => onChange('gia_han', e.target.value)}
+          />
+        </div>
+      </div>
 
-      <Divider  plain style={{ margin: '12px 0' }}>Link Tài Liệu Đặc Thù</Divider>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'quyet_dinh_cap_sdk_url']} label="Quyết định cấp SĐK">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'ke_khai_gia_url']} label="Kê khai / Công bố giá">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'quang_cao_url']} label="Hồ sơ Quảng cáo">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-      </Row>
-    </>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-t border-slate-100 pt-3">
+        Link Tài Liệu Đặc Thù
+      </div>
+      <div className="space-y-3">
+        {[
+          { key: 'quyet_dinh_cap_sdk_url', label: 'Quyết định cấp SĐK' },
+          { key: 'ke_khai_gia_url', label: 'Kê khai / Công bố giá' },
+          { key: 'quang_cao_url', label: 'Hồ sơ Quảng cáo' },
+        ].map((f) => (
+          <div key={f.key}>
+            <Label>{f.label}</Label>
+            <UploadOrLinkInput
+              value={value[f.key] || ''}
+              onChange={(v) => onChange(f.key, v)}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

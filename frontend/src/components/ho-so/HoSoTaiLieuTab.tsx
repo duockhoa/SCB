@@ -1,39 +1,23 @@
 'use client';
 
+import { useMemo, useRef, useState } from 'react';
+import dayjs from 'dayjs';
 import {
-  Button,
-  Space,
-  Tag,
-  Empty,
+  Calendar,
+  Eye,
+  FileText,
+  FolderOpen,
+  History,
+  Inbox,
+  Link2,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
   Upload,
-  Modal,
-  Form,
-  Input,
-  Popconfirm,
-  Select,
-  DatePicker,
-  Row,
-  Col,
-  Divider,
-  Tabs,
-  Badge,
-  Typography,
-  App,
-} from 'antd';
-import {
-  EyeOutlined,
-  FolderOpenOutlined,
-  UploadOutlined,
-  PlusOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  CalendarOutlined,
-  LinkOutlined,
-  HistoryOutlined,
-  FileTextOutlined,
-} from '@ant-design/icons';
-import { useMemo, useState } from 'react';
-import dayjs, { type Dayjs } from 'dayjs';
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import type {
   CustomFieldConfig,
   HoSoChung,
@@ -50,20 +34,28 @@ import {
   useDeleteTaiLieu,
 } from '@/hooks/queries/useHoSo';
 import { useNhomTaiLieuList } from '@/hooks/queries/useDanhMuc';
-import { useQueryClient } from '@tanstack/react-query';
-import UploadOrLinkInput from '../common/UploadOrLinkInput';
 import { usePermissions } from '@/hooks/usePermissions';
 import {
   getCustomFields,
   getFieldLabel,
-  getLoaiHoSoAntdColor,
+  getLoaiHoSoColorClass,
   isFileFieldKey,
   stripVietnameseAccents,
   toMaLoaiCode,
 } from '@/utils/loai-ho-so';
+import UploadOrLinkInput from '../common/UploadOrLinkInput';
+import SoftDeleteDialog from '../common/SoftDeleteDialog';
 import DynamicFieldsForm from './forms/DynamicFieldsForm';
-
-const { Text } = Typography;
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input, Label, SelectField, Textarea } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const BUILTIN_FIELD_TO_DOC_TYPE_ALIASES: Record<string, string[]> = {
   tieu_chuan_co_so_url: ['TCCS', 'TIEU_CHUAN_CO_SO'],
@@ -116,15 +108,25 @@ interface DynamicDocItem {
   du_lieu_dac_thu?: Record<string, unknown> | null;
 }
 
-interface DocModalFormValues {
-  loai_tai_lieu_id?: number;
+interface DocFormState {
+  loai_tai_lieu_id: string;
   ten_tai_lieu: string;
-  ngay_hieu_luc?: Dayjs | null;
-  ngay_het_hieu_luc?: Dayjs | null;
-  ghi_chu?: string;
+  ngay_hieu_luc: string;
+  ngay_het_hieu_luc: string;
+  ghi_chu: string;
   duong_dan_url: string;
-  du_lieu_dac_thu?: Record<string, unknown>;
+  du_lieu_dac_thu: Record<string, unknown>;
 }
+
+const EMPTY_FORM: DocFormState = {
+  loai_tai_lieu_id: '',
+  ten_tai_lieu: '',
+  ngay_hieu_luc: '',
+  ngay_het_hieu_luc: '',
+  ghi_chu: '',
+  duong_dan_url: '',
+  du_lieu_dac_thu: {},
+};
 
 function getFullUrl(url: string): string {
   if (!url) return '';
@@ -193,6 +195,12 @@ function formatDateDisplay(val: unknown): string {
   return d.isValid() ? d.format('DD/MM/YYYY') : String(val);
 }
 
+function toInputDate(val?: string | null): string {
+  if (!val) return '';
+  const d = dayjs(val);
+  return d.isValid() ? d.format('YYYY-MM-DD') : '';
+}
+
 function serializeDynamicDocValues(
   raw: Record<string, unknown> | undefined,
   fields: CustomFieldConfig[],
@@ -203,8 +211,8 @@ function serializeDynamicDocValues(
 
   for (const [k, v] of Object.entries(raw)) {
     if (v === undefined || v === null || v === '') continue;
-    if (dateKeys.has(k) && dayjs.isDayjs(v)) {
-      result[k] = v.format('YYYY-MM-DD');
+    if (dateKeys.has(k) && dayjs(String(v)).isValid()) {
+      result[k] = dayjs(String(v)).format('YYYY-MM-DD');
     } else {
       result[k] = v;
     }
@@ -215,8 +223,8 @@ function serializeDynamicDocValues(
 function hydrateDynamicDocValues(
   raw: Record<string, unknown> | null | undefined,
   fields: CustomFieldConfig[],
-): Record<string, unknown> | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
+): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object') return {};
   const dateKeys = new Set(fields.filter((f) => f.type === 'date').map((f) => f.key));
   const result: Record<string, unknown> = { ...raw };
 
@@ -224,14 +232,13 @@ function hydrateDynamicDocValues(
     const val = result[key];
     if (val) {
       const parsed = dayjs(val as string | number | Date);
-      if (parsed.isValid()) result[key] = parsed;
+      if (parsed.isValid()) result[key] = parsed.format('YYYY-MM-DD');
     }
   }
   return result;
 }
 
 export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
-  const { message } = App.useApp();
   const { mutate: updateHoSo } = useUpdateHoSo();
   const { mutateAsync: addTaiLieu, isPending: addingTaiLieu } = useAddTaiLieu();
   const { mutateAsync: updateTaiLieu, isPending: updatingTaiLieu } = useUpdateTaiLieu();
@@ -250,19 +257,21 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
   const [viewingId, setViewingId] = useState<string | number | null>(null);
   const [activeGroupTab, setActiveGroupTab] = useState<string | undefined>(undefined);
   const [showHistoryMap, setShowHistoryMap] = useState<Record<number, boolean>>({});
+  const [deletingDoc, setDeletingDoc] = useState<DynamicDocItem | null>(null);
 
   const [docModalMode, setDocModalMode] = useState<'create' | 'edit' | 'replace' | null>(null);
   const [activeDocRecord, setActiveDocRecord] = useState<DynamicDocItem | null>(null);
-  const [form] = Form.useForm<DocModalFormValues>();
-  const watchedLoaiTaiLieuId = Form.useWatch('loai_tai_lieu_id', form);
+  const [formState, setFormState] = useState<DocFormState>(EMPTY_FORM);
 
-  // Tập các nhóm người dùng có quyền XEM
+  // Hidden file input for built-in doc replacement
+  const builtInFileInputRef = useRef<HTMLInputElement>(null);
+  const builtInTargetRef = useRef<BuiltInDocItem | null>(null);
+
   const visibleGroups = useMemo(
     () => nhomList.filter((g) => hasTaiLieuGroupPermission(g.ma_nhom, 'VIEW')),
     [nhomList, hasTaiLieuGroupPermission],
   );
 
-  // Danh sách phẳng tất cả loại tài liệu đang hoạt động thuộc các nhóm
   const allActiveTypes = useMemo(() => {
     const list: Array<LoaiTaiLieu & { parentNhomCode: string; parentNhomName: string }> = [];
     for (const g of nhomList) {
@@ -305,24 +314,24 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
         {
           ...activeDocRecord.loai_tai_lieu,
           parentNhomCode: activeDocRecord.ma_nhom,
-          parentNhomName: activeDocRecord.loai_tai_lieu.nhom_tai_lieu?.ten_nhom || activeDocRecord.ma_nhom,
+          parentNhomName:
+            activeDocRecord.loai_tai_lieu.nhom_tai_lieu?.ten_nhom || activeDocRecord.ma_nhom,
         },
       ];
     }
     return allowedList;
   }, [allActiveTypes, activeDocRecord, docModalMode, hasTaiLieuGroupPermission]);
 
-  const selectedLoaiTaiLieu = useMemo(
-    () => modalLoaiTaiLieuOptions.find((item) => item.id === watchedLoaiTaiLieuId) || null,
-    [modalLoaiTaiLieuOptions, watchedLoaiTaiLieuId],
-  );
+  const selectedLoaiTaiLieu = useMemo(() => {
+    const numId = Number(formState.loai_tai_lieu_id);
+    return modalLoaiTaiLieuOptions.find((item) => item.id === numId) || null;
+  }, [modalLoaiTaiLieuOptions, formState.loai_tai_lieu_id]);
 
   const selectedCustomFields = useMemo(
     () => getCustomFields(selectedLoaiTaiLieu),
     [selectedLoaiTaiLieu],
   );
 
-  // Tài liệu built-in gắn trên hồ sơ (hồ sơ chung & thông tin chi tiết/đặc thù)
   const builtInChungItems: BuiltInDocItem[] = useMemo(() => {
     const items: BuiltInDocItem[] = [];
     if (hoSo.ho_so_luu_url) {
@@ -373,14 +382,17 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     return items;
   }, [thongTinRieng, hoSo.loai_ho_so]);
 
-  // Đồng bộ các trường link trên hồ sơ & thông tin chi tiết vào đúng loại tài liệu (kể cả Tài liệu chung, Tài liệu đặc thù, nhóm mới)
   const { syncedBuiltInsByLoaiId, unmatchedBuiltInChung, unmatchedBuiltInDacThu } = useMemo(() => {
     const byLoaiId = new Map<number, BuiltInDocItem[]>();
     const unmatchedChung: BuiltInDocItem[] = [];
     const unmatchedDacThu: BuiltInDocItem[] = [];
 
     for (const item of [...builtInChungItems, ...builtInDacThuItems]) {
-      const matchedLoai = matchBuiltInFieldToDocType(item.field_key, item.ten_tai_lieu, allActiveTypes);
+      const matchedLoai = matchBuiltInFieldToDocType(
+        item.field_key,
+        item.ten_tai_lieu,
+        allActiveTypes,
+      );
       if (matchedLoai) {
         const list = byLoaiId.get(matchedLoai.id) || [];
         list.push(item);
@@ -399,7 +411,6 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     };
   }, [builtInChungItems, builtInDacThuItems, allActiveTypes]);
 
-  // Chuẩn hóa tài liệu động đã upload
   const dynamicDocs: DynamicDocItem[] = useMemo(() => {
     if (!hoSo.tai_lieu || hoSo.tai_lieu.length === 0) return [];
     const list: DynamicDocItem[] = [];
@@ -437,7 +448,6 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     return map;
   }, [dynamicDocs]);
 
-  // Các tài liệu thuộc loại đã ngưng sử dụng hoặc không còn nằm trong visibleGroups
   const orphanDocs = useMemo(() => {
     const knownTypeIds = new Set<number>();
     for (const g of visibleGroups) {
@@ -448,15 +458,14 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     return dynamicDocs.filter((doc) => !knownTypeIds.has(doc.loai_tai_lieu_id));
   }, [dynamicDocs, visibleGroups]);
 
-  // --- Modal & File Handlers (khai báo trước groupTabItems để tránh TDZ trong useMemo) ---
   const handleOpenCreateModal = (presetLoai?: LoaiTaiLieu) => {
     setActiveDocRecord(null);
     setDocModalMode('create');
-    form.resetFields();
     const defaultLoai = presetLoai || uploadableTypes[0];
-    form.setFieldsValue({
-      loai_tai_lieu_id: defaultLoai?.id,
-      ten_tai_lieu: presetLoai ? presetLoai.ten_loai_tai_lieu : undefined,
+    setFormState({
+      ...EMPTY_FORM,
+      loai_tai_lieu_id: defaultLoai ? String(defaultLoai.id) : '',
+      ten_tai_lieu: presetLoai ? presetLoai.ten_loai_tai_lieu : '',
     });
   };
 
@@ -464,12 +473,11 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     setActiveDocRecord(record);
     setDocModalMode('edit');
     const fields = getCustomFields(record.loai_tai_lieu);
-    form.resetFields();
-    form.setFieldsValue({
-      loai_tai_lieu_id: record.loai_tai_lieu_id,
-      ten_tai_lieu: record.ten_tai_lieu,
-      ngay_hieu_luc: record.ngay_hieu_luc ? dayjs(record.ngay_hieu_luc) : null,
-      ngay_het_hieu_luc: record.ngay_het_hieu_luc ? dayjs(record.ngay_het_hieu_luc) : null,
+    setFormState({
+      loai_tai_lieu_id: String(record.loai_tai_lieu_id),
+      ten_tai_lieu: record.ten_tai_lieu || '',
+      ngay_hieu_luc: toInputDate(record.ngay_hieu_luc),
+      ngay_het_hieu_luc: toInputDate(record.ngay_het_hieu_luc),
       ghi_chu: record.ghi_chu || '',
       duong_dan_url: record.raw_url || '',
       du_lieu_dac_thu: hydrateDynamicDocValues(record.du_lieu_dac_thu, fields),
@@ -480,12 +488,11 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     setActiveDocRecord(record);
     setDocModalMode('replace');
     const fields = getCustomFields(record.loai_tai_lieu);
-    form.resetFields();
-    form.setFieldsValue({
-      loai_tai_lieu_id: record.loai_tai_lieu_id,
-      ten_tai_lieu: record.ten_tai_lieu,
-      ngay_hieu_luc: dayjs(),
-      ngay_het_hieu_luc: record.ngay_het_hieu_luc ? dayjs(record.ngay_het_hieu_luc) : null,
+    setFormState({
+      loai_tai_lieu_id: String(record.loai_tai_lieu_id),
+      ten_tai_lieu: record.ten_tai_lieu || '',
+      ngay_hieu_luc: dayjs().format('YYYY-MM-DD'),
+      ngay_het_hieu_luc: toInputDate(record.ngay_het_hieu_luc),
       ghi_chu: `Bản thay thế cho phiên bản v${record.so_phien_ban || 1}`,
       duong_dan_url: '',
       du_lieu_dac_thu: hydrateDynamicDocValues(record.du_lieu_dac_thu, fields),
@@ -495,78 +502,92 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
   const handleCloseModal = () => {
     setDocModalMode(null);
     setActiveDocRecord(null);
-    form.resetFields();
+    setFormState(EMPTY_FORM);
   };
 
-  const handleSubmitDocModal = async (values: DocModalFormValues) => {
-    if (!values.duong_dan_url) {
-      message.error('Vui lòng cung cấp link hoặc file đính kèm');
+  const handleSubmitDocModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formState.loai_tai_lieu_id) {
+      toast.error('Vui lòng chọn loại tài liệu');
+      return;
+    }
+    if (!formState.ten_tai_lieu.trim()) {
+      toast.error('Vui lòng nhập tên tài liệu');
+      return;
+    }
+    if (!formState.duong_dan_url.trim()) {
+      toast.error('Vui lòng cung cấp link hoặc file đính kèm');
       return;
     }
 
-    const customPayload = serializeDynamicDocValues(values.du_lieu_dac_thu, selectedCustomFields);
-    const ngayHieuLuc = values.ngay_hieu_luc ? values.ngay_hieu_luc.format('YYYY-MM-DD') : undefined;
-    const ngayHetHieuLuc = values.ngay_het_hieu_luc ? values.ngay_het_hieu_luc.format('YYYY-MM-DD') : undefined;
+    const loaiId = Number(formState.loai_tai_lieu_id);
+    const customPayload = serializeDynamicDocValues(
+      formState.du_lieu_dac_thu,
+      selectedCustomFields,
+    );
+    const ngayHieuLuc = formState.ngay_hieu_luc || undefined;
+    const ngayHetHieuLuc = formState.ngay_het_hieu_luc || undefined;
 
     try {
       if (docModalMode === 'create') {
         await addTaiLieu({
           id: hoSo.id,
           data: {
-            loai_tai_lieu_id: values.loai_tai_lieu_id,
-            ten_tai_lieu: values.ten_tai_lieu,
-            duong_dan_url: values.duong_dan_url,
+            loai_tai_lieu_id: loaiId,
+            ten_tai_lieu: formState.ten_tai_lieu.trim(),
+            duong_dan_url: formState.duong_dan_url.trim(),
             ngay_hieu_luc: ngayHieuLuc,
             ngay_het_hieu_luc: ngayHetHieuLuc,
-            ghi_chu: values.ghi_chu,
+            ghi_chu: formState.ghi_chu.trim() || undefined,
             du_lieu_dac_thu: customPayload,
           },
         });
-        message.success('Tải lên tài liệu thành công!');
+        toast.success('Tải lên tài liệu thành công!');
       } else if (docModalMode === 'edit' && activeDocRecord?.real_id) {
         await updateTaiLieu({
           id: hoSo.id,
           taiLieuId: activeDocRecord.real_id,
           data: {
-            loai_tai_lieu_id: values.loai_tai_lieu_id,
-            ten_tai_lieu: values.ten_tai_lieu,
-            duong_dan_url: values.duong_dan_url,
+            loai_tai_lieu_id: loaiId,
+            ten_tai_lieu: formState.ten_tai_lieu.trim(),
+            duong_dan_url: formState.duong_dan_url.trim(),
             ngay_hieu_luc: ngayHieuLuc ?? null,
             ngay_het_hieu_luc: ngayHetHieuLuc ?? null,
-            ghi_chu: values.ghi_chu?.trim() || null,
+            ghi_chu: formState.ghi_chu.trim() || null,
             du_lieu_dac_thu: customPayload ?? null,
           },
         });
-        message.success('Cập nhật thông tin tài liệu thành công!');
+        toast.success('Cập nhật thông tin tài liệu thành công!');
       } else if (docModalMode === 'replace' && activeDocRecord?.real_id) {
         await replaceTaiLieu({
           id: hoSo.id,
           taiLieuId: activeDocRecord.real_id,
           data: {
-            loai_tai_lieu_id: values.loai_tai_lieu_id,
-            ten_tai_lieu: values.ten_tai_lieu,
-            duong_dan_url: values.duong_dan_url,
+            loai_tai_lieu_id: loaiId,
+            ten_tai_lieu: formState.ten_tai_lieu.trim(),
+            duong_dan_url: formState.duong_dan_url.trim(),
             ngay_hieu_luc: ngayHieuLuc ?? null,
             ngay_het_hieu_luc: ngayHetHieuLuc ?? null,
-            ghi_chu: values.ghi_chu?.trim() || null,
+            ghi_chu: formState.ghi_chu.trim() || null,
             du_lieu_dac_thu: customPayload ?? null,
           },
         });
-        message.success(
+        toast.success(
           `Đã thay thế tài liệu thành công (Tạo phiên bản v${(activeDocRecord.so_phien_ban || 1) + 1})!`,
         );
       }
       handleCloseModal();
     } catch (error: unknown) {
-      const apiMsg = (error as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
-      message.error(Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg || 'Lỗi khi lưu tài liệu');
+      const apiMsg = (error as { response?: { data?: { message?: string | string[] } } })
+        ?.response?.data?.message;
+      toast.error(Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg || 'Lỗi khi lưu tài liệu');
     }
   };
 
   const handleUploadReplaceBuiltIn = async (file: File, item: BuiltInDocItem) => {
     if (file.size / 1024 / 1024 >= 50) {
-      message.error('File phải nhỏ hơn 50MB!');
-      return false;
+      toast.error('File phải nhỏ hơn 50MB!');
+      return;
     }
     setUploadingId(item.id);
     try {
@@ -585,29 +606,33 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
           { id: hoSo.id, data: updateData },
           {
             onSuccess: () => {
-              message.success('Tải và thay thế file thành công!');
+              toast.success('Tải và thay thế file thành công!');
               queryClient.invalidateQueries({ queryKey: ['HOSO_DETAIL'] });
             },
             onError: () => {
-              message.error('Lỗi khi cập nhật hồ sơ');
+              toast.error('Lỗi khi cập nhật hồ sơ');
             },
           },
         );
       }
     } catch {
-      message.error('Lỗi khi tải file lên thay thế');
+      toast.error('Lỗi khi tải file lên thay thế');
     } finally {
       setUploadingId(null);
     }
-    return false;
   };
 
-  const handleDeleteDocument = (record: DynamicDocItem) => {
+  const confirmDeleteDocument = (reason: string) => {
+    if (!deletingDoc) return;
     deleteTaiLieu(
-      { id: hoSo.id, taiLieuId: record.real_id },
+      { id: hoSo.id, taiLieuId: deletingDoc.real_id, reason },
       {
-        onSuccess: () => message.success('Xóa tài liệu thành công'),
-        onError: () => message.error('Lỗi khi xóa tài liệu'),
+        onSuccess: () => {
+          toast.success('Đã xóa tài liệu đính kèm');
+          setDeletingDoc(null);
+        },
+        onError: (err: any) =>
+          toast.error(err?.response?.data?.message || 'Lỗi khi xóa tài liệu'),
       },
     );
   };
@@ -641,7 +666,7 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
       const fileUrl = window.URL.createObjectURL(response as unknown as Blob);
       window.open(fileUrl, '_blank');
     } catch {
-      message.error('Lỗi khi mở tài liệu hoặc file không tồn tại');
+      toast.error('Lỗi khi mở tài liệu hoặc file không tồn tại');
     } finally {
       setViewingId(null);
     }
@@ -660,7 +685,7 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
         key={bItem.id}
         className={`border rounded-lg p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
           isSyncedToType
-            ? 'border-blue-100 bg-blue-50/30'
+            ? 'border-sky-100 bg-sky-50/30'
             : 'border-slate-200 bg-slate-50/50 p-3'
         }`}
       >
@@ -668,57 +693,65 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
           <div className="flex items-center gap-2 flex-wrap">
             {isSyncedToType ? (
               <>
-                <Tag color="cyan" className="m-0 text-[11px]">
+                <Badge variant="info" className="text-[11px]">
                   Đồng bộ từ hồ sơ
-                </Tag>
-                <span className="font-medium text-sm text-gray-800 break-words">
+                </Badge>
+                <span className="font-medium text-sm text-slate-800 break-words">
                   {bItem.ten_tai_lieu}
                 </span>
               </>
             ) : (
               <>
-                <Tag color="blue" className="m-0 text-xs font-medium">
+                <Badge variant="info" className="text-xs font-medium">
                   {bItem.ten_tai_lieu}
-                </Tag>
-                <Tag color="default" className="m-0 text-[11px]">
+                </Badge>
+                <Badge variant="outline" className="text-[11px]">
                   Trường hệ thống
-                </Tag>
+                </Badge>
               </>
             )}
           </div>
-          <div className="text-xs text-gray-500 mt-1 truncate max-w-xl" title={bItem.raw_url}>
+          <div className="text-xs text-slate-500 mt-1 truncate max-w-xl" title={bItem.raw_url}>
             {bItem.raw_url}
           </div>
         </div>
-        <Space size="small" wrap className="shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
           {canViewBuiltIn && (
             <Button
-              type="primary"
-              ghost
-              size="small"
-              icon={<EyeOutlined />}
-              loading={viewingId === bItem.id}
+              variant="outline"
+              size="sm"
+              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 h-7 text-xs"
+              disabled={viewingId === bItem.id}
               onClick={() => handleViewFile(bItem.url, bItem.id)}
             >
+              {viewingId === bItem.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
               Mở xem
             </Button>
           )}
           {canUpdate && canReplaceBuiltIn && (
-            <Upload
-              beforeUpload={(file) => handleUploadReplaceBuiltIn(file, bItem)}
-              showUploadList={false}
-              maxCount={1}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              disabled={uploadingId === bItem.id}
+              onClick={() => {
+                builtInTargetRef.current = bItem;
+                builtInFileInputRef.current?.click();
+              }}
             >
-              <Button
-                size="small"
-                icon={<UploadOutlined />}
-                loading={uploadingId === bItem.id}
-              >
-                Thay thế file
-              </Button>
-            </Upload>
+              {uploadingId === bItem.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              Thay thế file
+            </Button>
           )}
-        </Space>
+        </div>
       </div>
     );
   };
@@ -743,27 +776,27 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             {doc.tai_lieu_hien_hanh ? (
-              <Tag color="green" className="text-[11px] m-0">
+              <Badge variant="success" className="text-[11px]">
                 Hiện hành • v{doc.so_phien_ban}
-              </Tag>
+              </Badge>
             ) : (
-              <Tag color="default" className="text-[11px] m-0">
+              <Badge variant="outline" className="text-[11px]">
                 Bản cũ • v{doc.so_phien_ban}
-              </Tag>
+              </Badge>
             )}
-            <span className="font-medium text-sm text-gray-800 break-words">
+            <span className="font-medium text-sm text-slate-800 break-words">
               {doc.ten_tai_lieu}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             {(doc.ngay_hieu_luc || doc.ngay_het_hieu_luc) && (
               <span className="inline-flex items-center gap-1">
-                <CalendarOutlined className="text-gray-400" />
+                <Calendar className="h-3.5 w-3.5 text-slate-400" />
                 {doc.ngay_hieu_luc ? `HL: ${formatDateDisplay(doc.ngay_hieu_luc)}` : ''}
                 {doc.ngay_hieu_luc && doc.ngay_het_hieu_luc ? ' • ' : ''}
                 {doc.ngay_het_hieu_luc ? (
-                  <span className="text-orange-600">
+                  <span className="text-amber-600">
                     HH: {formatDateDisplay(doc.ngay_het_hieu_luc)}
                   </span>
                 ) : null}
@@ -772,7 +805,7 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
             {doc.ngay_tai_len && (
               <span>Tải lên: {dayjs(doc.ngay_tai_len).format('DD/MM/YYYY HH:mm')}</span>
             )}
-            {doc.ghi_chu && <span className="text-gray-400 italic">Ghi chú: {doc.ghi_chu}</span>}
+            {doc.ghi_chu && <span className="text-slate-400 italic">Ghi chú: {doc.ghi_chu}</span>}
           </div>
 
           {doc.du_lieu_dac_thu && Object.keys(doc.du_lieu_dac_thu).length > 0 && (
@@ -784,64 +817,80 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
                 if (isLinkValue(value, fieldCfg)) {
                   const full = getFullUrl(String(value));
                   return (
-                    <Button
+                    <button
                       key={key}
-                      type="link"
-                      size="small"
-                      className="!p-0 !h-auto text-xs"
-                      icon={<LinkOutlined />}
+                      type="button"
                       onClick={() => handleViewFile(full, `${doc.id}-${key}`)}
+                      className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:underline cursor-pointer"
                     >
+                      <Link2 className="h-3 w-3" />
                       {label}
-                    </Button>
+                    </button>
                   );
                 }
-                const display = fieldCfg?.type === 'date' ? formatDateDisplay(value) : String(value);
+                const display =
+                  fieldCfg?.type === 'date' ? formatDateDisplay(value) : String(value);
                 return (
-                  <Tag key={key} color="default" className="text-[11px] m-0">
+                  <Badge key={key} variant="outline" className="text-[11px]">
                     {label}: {display}
-                  </Tag>
+                  </Badge>
                 );
               })}
             </div>
           )}
         </div>
 
-        <Space size="small" wrap className="shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
           {canViewDoc && (
             <Button
-              type="primary"
-              ghost
-              size="small"
-              icon={<EyeOutlined />}
-              loading={viewingId === doc.id}
+              variant="outline"
+              size="sm"
+              className="border-emerald-200 text-emerald-700 hover:bg-emerald-50 h-7 text-xs"
+              disabled={viewingId === doc.id}
               onClick={() => handleViewFile(doc.url, doc.id)}
             >
+              {viewingId === doc.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
               Mở xem
             </Button>
           )}
           {canEditDoc && doc.tai_lieu_hien_hanh && (
-            <Button size="small" icon={<EditOutlined />} onClick={() => handleOpenEditModal(doc)}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => handleOpenEditModal(doc)}
+            >
+              <Pencil className="h-3 w-3" />
               Sửa
             </Button>
           )}
           {canReplaceDoc && doc.tai_lieu_hien_hanh && (
-            <Button size="small" icon={<UploadOutlined />} onClick={() => handleOpenReplaceModal(doc)}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => handleOpenReplaceModal(doc)}
+            >
+              <Upload className="h-3 w-3" />
               Thay thế
             </Button>
           )}
           {canDeleteDoc && (
-            <Popconfirm
-              title="Xóa tài liệu này?"
-              okText="Xóa"
-              cancelText="Hủy"
-              okButtonProps={{ danger: true }}
-              onConfirm={() => handleDeleteDocument(doc)}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-red-500 hover:bg-red-50 hover:text-red-600"
+              onClick={() => setDeletingDoc(doc)}
+              title="Xóa tài liệu"
             >
-              <Button size="small" danger icon={<DeleteOutlined />} />
-            </Popconfirm>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
           )}
-        </Space>
+        </div>
       </div>
     );
   };
@@ -874,46 +923,15 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
 
       return {
         key: group.ma_nhom,
-        label: (
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <FolderOpenOutlined />
-            <span>{group.ten_nhom}</span>
-            <Badge
-              count={uploadedCount}
-              showZero
-              color={uploadedCount > 0 ? '#1677ff' : '#cbd5e1'}
-              style={{ boxShadow: 'none' }}
-            />
-          </span>
-        ),
-        children: (
-          <div className="space-y-3 pt-1">
-            {(group.mo_ta || (canUploadGroup && typesInGroup.length > 0)) && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                <Text type="secondary" className="text-xs">
-                  {group.mo_ta || `Danh sách các loại tài liệu thuộc nhóm "${group.ten_nhom}"`}
-                </Text>
-                {canUploadGroup && typesInGroup.length > 0 && (
-                  <Button
-                    size="small"
-                    type="primary"
-                    ghost
-                    icon={<PlusOutlined />}
-                    onClick={() => handleOpenCreateModal(typesInGroup[0])}
-                    className="self-start sm:self-center shrink-0"
-                  >
-                    Tải lên vào nhóm
-                  </Button>
-                )}
-              </div>
-            )}
-
-            {/* Các trường file hệ thống chưa gán vào loại tài liệu riêng */}
+        label: group.ten_nhom,
+        count: uploadedCount,
+        isOrphan: false,
+        content: (
+          <div className="space-y-2.5 pt-1">
             {builtInForGroup.map((bItem) => renderBuiltInDocRow(bItem, group.ma_nhom, false))}
 
-            {/* Danh sách các Loại tài liệu cấu hình bên trong Nhóm */}
             {typesInGroup.length === 0 && builtInForGroup.length === 0 ? (
-              <div className="py-6 text-center text-xs text-gray-400 border border-dashed border-slate-200 rounded-lg">
+              <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
                 Nhóm này chưa cấu hình loại tài liệu áp dụng cho loại hồ sơ hiện tại.
               </div>
             ) : (
@@ -928,33 +946,37 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
                 return (
                   <div
                     key={loai.id}
-                    className="border border-slate-200 rounded-lg p-3 bg-white hover:border-blue-200 transition-colors"
+                    className="border border-slate-200/80 rounded-lg px-3.5 py-2.5 bg-white hover:border-slate-300 transition-colors"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <div
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                        totalActive > 0 || (historyExpanded && oldDocs.length > 0)
+                          ? 'pb-2.5 border-b border-slate-100'
+                          : ''
+                      }`}
+                    >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <FileTextOutlined className="text-slate-400" />
-                          <Tag
-                            color={getLoaiHoSoAntdColor(loai.ma_loai_tai_lieu, loai.mau_sac)}
-                            className="font-semibold m-0 text-xs px-2 py-0.5"
+                          <FileText className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          <span
+                            className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${getLoaiHoSoColorClass(
+                              loai.ma_loai_tai_lieu,
+                              loai.mau_sac,
+                            )}`}
                           >
                             {loai.ten_loai_tai_lieu}
-                          </Tag>
+                          </span>
                           {totalActive === 0 ? (
-                            <Tag color="default" className="text-[11px] m-0">
-                              Chưa tải lên
-                            </Tag>
+                            <span className="text-xs text-slate-400">Chưa có tệp</span>
                           ) : (
-                            <Tag color="blue" className="text-[11px] m-0">
+                            <Badge variant="info" className="text-[11px]">
                               {totalActive} tệp hiện hành
-                            </Tag>
+                            </Badge>
                           )}
                           {oldDocs.length > 0 && (
-                            <Button
-                              type="link"
-                              size="small"
-                              icon={<HistoryOutlined />}
-                              className="!p-0 !h-auto text-xs text-gray-500"
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-emerald-700 cursor-pointer border-0 bg-transparent p-0"
                               onClick={() =>
                                 setShowHistoryMap((prev) => ({
                                   ...prev,
@@ -962,44 +984,38 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
                                 }))
                               }
                             >
-                              {historyExpanded ? 'Ẩn bản cũ' : `${oldDocs.length} phiên bản cũ`}
-                            </Button>
+                              <History className="h-3.5 w-3.5" />
+                              {historyExpanded ? 'Ẩn bản cũ' : `${oldDocs.length} bản cũ`}
+                            </button>
                           )}
                         </div>
-                        {loai.mo_ta && (
-                          <div className="text-xs text-gray-400 mt-1">{loai.mo_ta}</div>
-                        )}
                       </div>
 
                       {canUploadGroup && (
                         <Button
-                          size="small"
-                          type={totalActive === 0 ? 'primary' : 'default'}
-                          icon={<PlusOutlined />}
+                          size="xs"
+                          variant="outline"
+                          className="self-start sm:self-center shrink-0 text-slate-700 hover:border-emerald-300 hover:text-emerald-700 hover:bg-emerald-50/60"
                           onClick={() => handleOpenCreateModal(loai)}
-                          className="self-start sm:self-center shrink-0"
                         >
+                          <Plus className="h-3.5 w-3.5" />
                           {totalActive === 0 ? 'Tải lên' : 'Thêm tệp'}
                         </Button>
                       )}
                     </div>
 
-                    {totalActive > 0 ? (
+                    {totalActive > 0 && (
                       <div className="space-y-2 mt-2.5">
                         {activeDocs.map((doc) => renderDynamicDocDetails(doc, group.ma_nhom))}
                         {syncedBuiltIns.map((bItem) =>
                           renderBuiltInDocRow(bItem, group.ma_nhom, true),
                         )}
                       </div>
-                    ) : (
-                      <div className="text-xs text-gray-400 italic pt-2">
-                        Chưa có tài liệu nào được tải lên cho mục &quot;{loai.ten_loai_tai_lieu}&quot;.
-                      </div>
                     )}
 
                     {historyExpanded && oldDocs.length > 0 && (
                       <div className="space-y-2 mt-2.5 pt-2.5 border-t border-dashed border-slate-200">
-                        <div className="text-[11px] font-medium text-gray-500">
+                        <div className="text-[11px] font-medium text-slate-500">
                           Lịch sử phiên bản trước:
                         </div>
                         {oldDocs.map((doc) => renderDynamicDocDetails(doc, group.ma_nhom))}
@@ -1030,14 +1046,10 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
       const otherCount = orphanDocs.length + fallbackBuiltIns.length;
       items.push({
         key: '__ORPHAN__',
-        label: (
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <FileTextOutlined />
-            <span>Tài liệu khác</span>
-            <Badge count={otherCount} showZero color="#64748b" style={{ boxShadow: 'none' }} />
-          </span>
-        ),
-        children: (
+        label: 'Tài liệu khác',
+        count: otherCount,
+        isOrphan: true,
+        content: (
           <div className="space-y-2 pt-1">
             {fallbackBuiltIns.map(({ item, maNhom }) => renderBuiltInDocRow(item, maNhom, false))}
             {orphanDocs.map((doc) => renderDynamicDocDetails(doc, doc.ma_nhom))}
@@ -1068,43 +1080,87 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
     return groupTabItems[0]?.key;
   }, [activeGroupTab, groupTabItems]);
 
+  const activeTabItem = groupTabItems.find((t) => t.key === resolvedActiveTab);
+  const isSaving = addingTaiLieu || updatingTaiLieu || replacingTaiLieu;
+
   return (
     <div className="space-y-3">
+      {/* Hidden input for replacing built-in file */}
+      <input
+        ref={builtInFileInputRef}
+        type="file"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const target = builtInTargetRef.current;
+          e.target.value = '';
+          if (file && target) {
+            handleUploadReplaceBuiltIn(file, target);
+          }
+        }}
+      />
+
       {uploadableTypes.length > 0 && (
         <div className="flex justify-end sm:hidden">
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => handleOpenCreateModal()}
-            className="w-full"
-          >
+          <Button size="sm" onClick={() => handleOpenCreateModal()} className="w-full">
+            <Plus className="h-4 w-4" />
             Tải thêm tài liệu
           </Button>
         </div>
       )}
 
       {groupTabItems.length === 0 ? (
-        <Empty
-          description={
-            visibleGroups.length === 0
+        <div className="flex flex-col items-center justify-center py-10 text-slate-400">
+          <Inbox className="h-9 w-9 mb-2 text-slate-300" />
+          <span className="text-xs text-center">
+            {visibleGroups.length === 0
               ? 'Bạn chưa được cấp quyền xem nhóm tài liệu nào trên hồ sơ này'
-              : 'Chưa có nhóm tài liệu phù hợp'
-          }
-          className="my-10"
-        />
+              : 'Chưa có nhóm tài liệu phù hợp'}
+          </span>
+        </div>
       ) : (
-        <Tabs
-          type="card"
-          activeKey={resolvedActiveTab}
-          onChange={(key) => setActiveGroupTab(key)}
-          items={groupTabItems}
-          tabBarExtraContent={
-            uploadableTypes.length > 0 ? (
-              <div className="hidden sm:block pl-2">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {groupTabItems.map((tab) => {
+                const isActive = tab.key === resolvedActiveTab;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveGroupTab(tab.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-50 text-slate-600 border border-transparent hover:bg-slate-100'
+                    }`}
+                  >
+                    {tab.isOrphan ? (
+                      <FileText className="h-3.5 w-3.5" />
+                    ) : (
+                      <FolderOpen className="h-3.5 w-3.5" />
+                    )}
+                    <span>{tab.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                        tab.count > 0
+                          ? isActive
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-600 text-white'
+                          : 'bg-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {uploadableTypes.length > 0 && (
+              <div className="hidden sm:block">
                 <Button
-                  type="primary"
-                  size="small"
-                  icon={<PlusOutlined />}
+                  size="sm"
                   onClick={() => {
                     const activeGroup = visibleGroups.find((g) => g.ma_nhom === resolvedActiveTab);
                     const firstUploadableInTab = (activeGroup?.loai_tai_lieu || [])[0];
@@ -1115,134 +1171,167 @@ export default function HoSoTaiLieuTab({ hoSo, thongTinRieng }: Props) {
                     );
                   }}
                 >
+                  <Plus className="h-3.5 w-3.5" />
                   Tải thêm tài liệu
                 </Button>
               </div>
-            ) : null
-          }
-        />
+            )}
+          </div>
+
+          {activeTabItem?.content}
+        </div>
       )}
 
       {/* MODAL THÊM / SỬA / THAY THẾ TÀI LIỆU ĐÍNH KÈM */}
-      <Modal
-        title={
-          docModalMode === 'create'
-            ? 'Tải lên tài liệu đính kèm'
-            : docModalMode === 'edit'
-              ? `Chỉnh sửa thông tin tài liệu (v${activeDocRecord?.so_phien_ban || 1})`
-              : `Thay thế tài liệu (Sẽ tạo phiên bản v${(activeDocRecord?.so_phien_ban || 1) + 1})`
-        }
-        open={docModalMode !== null}
-        onCancel={handleCloseModal}
-        onOk={() => form.submit()}
-        confirmLoading={addingTaiLieu || updatingTaiLieu || replacingTaiLieu}
-        okText={
-          docModalMode === 'create'
-            ? 'Tải lên'
-            : docModalMode === 'edit'
-              ? 'Lưu thay đổi'
-              : 'Tạo phiên bản mới'
-        }
-        cancelText="Hủy"
-        width={680}
-        style={{ maxWidth: 'calc(100vw - 24px)' }}
-        styles={{ body: { maxHeight: '72dvh', overflowY: 'auto', overflowX: 'hidden' } }}
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical" onFinish={handleSubmitDocModal} className="mt-3">
-          <Row gutter={16}>
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="loai_tai_lieu_id"
-                label="Loại tài liệu"
-                rules={[{ required: true, message: 'Vui lòng chọn loại tài liệu' }]}
-              >
-                <Select
-                  placeholder="Chọn loại tài liệu..."
-                  optionFilterProp="label"
-                  showSearch
-                  onChange={(val) => {
-                    form.setFieldValue('du_lieu_dac_thu', undefined);
-                    if (docModalMode === 'create') {
-                      const picked = modalLoaiTaiLieuOptions.find((t) => t.id === val);
-                      if (picked && !form.getFieldValue('ten_tai_lieu')) {
-                        form.setFieldValue('ten_tai_lieu', picked.ten_loai_tai_lieu);
-                      }
-                    }
+      <Dialog open={docModalMode !== null} onOpenChange={(v) => !v && handleCloseModal()}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {docModalMode === 'create'
+                ? 'Tải lên tài liệu đính kèm'
+                : docModalMode === 'edit'
+                  ? `Chỉnh sửa thông tin tài liệu (v${activeDocRecord?.so_phien_ban || 1})`
+                  : `Thay thế tài liệu (Sẽ tạo phiên bản v${(activeDocRecord?.so_phien_ban || 1) + 1})`}
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmitDocModal} className="flex flex-col min-h-0 flex-1">
+            <div className="px-6 py-4 overflow-y-auto space-y-4 flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Loại tài liệu *</Label>
+                <SelectField
+                  required
+                  value={formState.loai_tai_lieu_id}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const picked = modalLoaiTaiLieuOptions.find((t) => String(t.id) === val);
+                    setFormState((prev) => ({
+                      ...prev,
+                      loai_tai_lieu_id: val,
+                      du_lieu_dac_thu: {},
+                      ten_tai_lieu:
+                        docModalMode === 'create' && picked && !prev.ten_tai_lieu
+                          ? picked.ten_loai_tai_lieu
+                          : prev.ten_tai_lieu,
+                    }));
                   }}
                 >
+                  <option value="">-- Chọn loại tài liệu --</option>
                   {modalLoaiTaiLieuOptions.map((item) => (
-                    <Select.Option
-                      key={item.id}
-                      value={item.id}
-                      label={`${item.parentNhomName} - ${item.ten_loai_tai_lieu}`}
-                    >
-                      <span className="text-xs text-gray-400 mr-1.5">[{item.parentNhomName}]</span>
-                      <Tag
-                        color={getLoaiHoSoAntdColor(item.ma_loai_tai_lieu, item.mau_sac)}
-                        className="m-0"
-                      >
-                        {item.ten_loai_tai_lieu}
-                      </Tag>
-                    </Select.Option>
+                    <option key={item.id} value={String(item.id)}>
+                      [{item.parentNhomName}] {item.ten_loai_tai_lieu}
+                    </option>
                   ))}
-                </Select>
-              </Form.Item>
-            </Col>
+                </SelectField>
+              </div>
 
-            <Col xs={24} sm={12}>
-              <Form.Item
-                name="ten_tai_lieu"
-                label="Tên tài liệu / Tiêu đề tệp"
-                rules={[{ required: true, message: 'Vui lòng nhập tên tài liệu' }]}
-              >
-                <Input placeholder="VD: TCCS số 01/2026..." />
-              </Form.Item>
-            </Col>
+              <div>
+                <Label>Tên tài liệu / Tiêu đề tệp *</Label>
+                <Input
+                  required
+                  placeholder="VD: TCCS số 01/2026..."
+                  value={formState.ten_tai_lieu}
+                  onChange={(e) =>
+                    setFormState((prev) => ({ ...prev, ten_tai_lieu: e.target.value }))
+                  }
+                />
+              </div>
 
-            <Col xs={24} sm={12}>
-              <Form.Item name="ngay_hieu_luc" label="Ngày hiệu lực">
-                <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="Chọn ngày hiệu lực" />
-              </Form.Item>
-            </Col>
+              <div>
+                <Label>Ngày hiệu lực</Label>
+                <Input
+                  type="date"
+                  value={formState.ngay_hieu_luc}
+                  onChange={(e) =>
+                    setFormState((prev) => ({ ...prev, ngay_hieu_luc: e.target.value }))
+                  }
+                />
+              </div>
 
-            <Col xs={24} sm={12}>
-              <Form.Item name="ngay_het_hieu_luc" label="Ngày hết hiệu lực">
-                <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="Chọn ngày hết hạn (nếu có)" />
-              </Form.Item>
-            </Col>
+              <div>
+                <Label>Ngày hết hiệu lực</Label>
+                <Input
+                  type="date"
+                  value={formState.ngay_het_hieu_luc}
+                  onChange={(e) =>
+                    setFormState((prev) => ({ ...prev, ngay_het_hieu_luc: e.target.value }))
+                  }
+                />
+              </div>
 
-            <Col span={24}>
-              <Form.Item
-                name="duong_dan_url"
-                label={docModalMode === 'replace' ? 'Link / File phiên bản mới' : 'Link / File đính kèm'}
-                rules={[{ required: true, message: 'Vui lòng cung cấp link hoặc file' }]}
-              >
-                <UploadOrLinkInput placeholder="Dán link hoặc tải file lên..." />
-              </Form.Item>
-            </Col>
+              <div className="sm:col-span-2">
+                <Label>
+                  {docModalMode === 'replace'
+                    ? 'Link / File phiên bản mới *'
+                    : 'Link / File đính kèm *'}
+                </Label>
+                <UploadOrLinkInput
+                  value={formState.duong_dan_url}
+                  onChange={(val) =>
+                    setFormState((prev) => ({ ...prev, duong_dan_url: val || '' }))
+                  }
+                  placeholder="Dán link hoặc tải file lên..."
+                />
+              </div>
 
-            <Col span={24}>
-              <Form.Item name="ghi_chu" label="Ghi chú">
-                <Input.TextArea rows={2} placeholder="Nhập ghi chú thêm nếu có..." />
-              </Form.Item>
-            </Col>
-          </Row>
+              <div className="sm:col-span-2">
+                <Label>Ghi chú</Label>
+                <Textarea
+                  rows={2}
+                  placeholder="Nhập ghi chú thêm nếu có..."
+                  value={formState.ghi_chu}
+                  onChange={(e) => setFormState((prev) => ({ ...prev, ghi_chu: e.target.value }))}
+                />
+              </div>
+            </div>
 
-          {selectedCustomFields.length > 0 && (
-            <>
-              <Divider plain style={{ margin: '8px 0 16px' }}>
-                Thông tin riêng mục &quot;{selectedLoaiTaiLieu?.ten_loai_tai_lieu}&quot;
-              </Divider>
-              <DynamicFieldsForm
-                fields={selectedCustomFields}
-                fieldPrefix="du_lieu_dac_thu"
-                fileDividerTitle="Tệp đính kèm bổ sung"
-              />
-            </>
-          )}
-        </Form>
-      </Modal>
+            {selectedCustomFields.length > 0 && (
+              <div className="space-y-3 border-t border-slate-100 pt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Thông tin riêng mục &quot;{selectedLoaiTaiLieu?.ten_loai_tai_lieu}&quot;
+                </div>
+                <DynamicFieldsForm
+                  fields={selectedCustomFields}
+                  value={formState.du_lieu_dac_thu}
+                  onChange={(key, val) =>
+                    setFormState((prev) => ({
+                      ...prev,
+                      du_lieu_dac_thu: { ...prev.du_lieu_dac_thu, [key]: val },
+                    }))
+                  }
+                  fileDividerTitle="Tệp đính kèm bổ sung"
+                />
+              </div>
+            )}
+            </div>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={handleCloseModal}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving
+                  ? 'Đang lưu...'
+                  : docModalMode === 'create'
+                    ? 'Tải lên'
+                    : docModalMode === 'edit'
+                      ? 'Lưu thay đổi'
+                      : 'Tạo phiên bản mới'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Soft Delete Document Dialog (ALCOA+) */}
+      <SoftDeleteDialog
+        open={!!deletingDoc}
+        title="Xóa tài liệu đính kèm"
+        targetName={deletingDoc?.ten_tai_lieu}
+        onClose={() => setDeletingDoc(null)}
+        onConfirm={confirmDeleteDocument}
+      />
     </div>
   );
 }

@@ -1,35 +1,53 @@
-import { Form, Input, Row, Col, Divider } from 'antd';
+'use client';
+
 import UploadOrLinkInput from '../../common/UploadOrLinkInput';
+import { Input, Label, Textarea } from '@/components/ui/input';
 
-export default function FormTpbvskCongBo() {
+interface Props {
+  value: Record<string, any>;
+  onChange: (key: string, val: any) => void;
+}
+
+export default function FormTpbvskCongBo({ value, onChange }: Props) {
   return (
-    <>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'thanh_phan']} label="Thành phần">
-            <Input.TextArea rows={3} placeholder="Nhập thành phần" />
-          </Form.Item>
-        </Col>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'chu_so_huu']} label="Chủ sở hữu">
-            <Input placeholder="Nhập tên chủ sở hữu" />
-          </Form.Item>
-        </Col>
-      </Row>
+    <div className="space-y-3">
+      <div>
+        <Label>Thành phần</Label>
+        <Textarea
+          rows={3}
+          placeholder="Nhập thành phần"
+          value={value.thanh_phan || ''}
+          onChange={(e) => onChange('thanh_phan', e.target.value)}
+        />
+      </div>
+      <div>
+        <Label>Chủ sở hữu</Label>
+        <Input
+          placeholder="Nhập tên chủ sở hữu"
+          value={value.chu_so_huu || ''}
+          onChange={(e) => onChange('chu_so_huu', e.target.value)}
+        />
+      </div>
 
-      <Divider  plain style={{ margin: '12px 0' }}>Link Tài Liệu Đặc Thù</Divider>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'phieu_cong_bo_url']} label="Phiếu công bố">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'xn_quang_cao_url']} label="Xác nhận Quảng cáo">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-      </Row>
-    </>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-t border-slate-100 pt-3">
+        Link Tài Liệu Đặc Thù
+      </div>
+      <div className="space-y-3">
+        <div>
+          <Label>Phiếu công bố</Label>
+          <UploadOrLinkInput
+            value={value.phieu_cong_bo_url || ''}
+            onChange={(v) => onChange('phieu_cong_bo_url', v)}
+          />
+        </div>
+        <div>
+          <Label>Xác nhận Quảng cáo</Label>
+          <UploadOrLinkInput
+            value={value.xn_quang_cao_url || ''}
+            onChange={(v) => onChange('xn_quang_cao_url', v)}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

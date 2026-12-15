@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
-import { AntdRegistry } from '@ant-design/nextjs-registry';
-import { App, ConfigProvider } from 'antd';
+import { Toaster } from 'sonner';
 import QueryProvider from '@/components/providers/QueryProvider';
 import { SocketProvider } from '@/components/providers/SocketProvider';
 
@@ -29,26 +28,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={inter.className}>
         <QueryProvider>
           <SocketProvider>
-            <AntdRegistry>
-            <ConfigProvider
-              theme={{
-                token: {
-                  colorPrimary: '#10b981', // Emerald 500
-                  borderRadius: 6,
-                  colorBgContainer: '#ffffff',
-                },
-                components: {
-                  Menu: {
-                    itemSelectedBg: '#ecfdf5', // Emerald 50
-                    itemSelectedColor: '#047857', // Emerald 700
-                    itemHoverBg: '#f0fdf4',
-                  },
-                }
-              }}
-            >
-              <App>{children}</App>
-            </ConfigProvider>
-          </AntdRegistry>
+            {children}
+            <Toaster position="top-right" richColors closeButton />
           </SocketProvider>
         </QueryProvider>
       </body>

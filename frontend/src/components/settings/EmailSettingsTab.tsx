@@ -1,21 +1,39 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Card, Tabs, Form, Input, InputNumber, Switch, Button, Table, Modal, Popconfirm, Alert, Spin, Checkbox, Row, Col, Typography } from 'antd';
-import { MailOutlined, SendOutlined, SaveOutlined, PlusOutlined } from '@ant-design/icons';
+import { Mail, Send, Save, Plus, Trash2, CheckCircle2, Loader2, Server, Bell, Eye, EyeOff } from 'lucide-react';
 import { usePermissions } from '@/hooks/usePermissions';
-import { 
-  useSmtpConfig, 
-  useUpdateSmtpConfig, 
-  useTestSmtp, 
-  useRecipients, 
-  useAddRecipient, 
+import {
+  useSmtpConfig,
+  useUpdateSmtpConfig,
+  useTestSmtp,
+  useRecipients,
+  useAddRecipient,
   useDeleteRecipient,
   useEvents,
-  useSaveEvents
+  useSaveEvents,
 } from '@/hooks/queries/useEmailConfig';
-
-const { Title, Text } = Typography;
+import { Card } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Skeleton,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const EVENT_OPTIONS = [
   { label: 'Hồ sơ được tạo mới', value: 'HO_SO_CREATED' },
@@ -25,236 +43,385 @@ const EVENT_OPTIONS = [
   { label: 'Hồ sơ được gia hạn', value: 'HO_SO_GIA_HAN' },
   { label: 'Hồ sơ bị thay thế', value: 'HO_SO_THAY_THE' },
   { label: 'Hồ sơ có lịch sử thay đổi', value: 'HO_SO_THAY_DOI' },
+  { label: 'Giấy chứng nhận sắp hết hạn', value: 'GCN_SAP_HET_HAN' },
+  { label: 'Giấy chứng nhận đã hết hạn', value: 'GCN_DA_HET_HAN' },
 ];
 
 export default function EmailSettingsTab() {
   const { canConfigEmail } = usePermissions();
-  
-  // SMTP Config
+
   const { data: smtpConfig, isLoading: isSmtpLoading } = useSmtpConfig();
   const { mutate: updateSmtp, isPending: isUpdatingSmtp } = useUpdateSmtpConfig();
   const { mutate: testSmtp, isPending: isTestingSmtp } = useTestSmtp();
-  
-  // Events
+
   const { data: events, isLoading: isEventsLoading } = useEvents();
   const { mutate: saveEvents, isPending: isSavingEvents } = useSaveEvents();
 
-  // Recipients
   const { data: recipients, isLoading: isRecipientsLoading } = useRecipients();
   const { mutate: addRecipient, isPending: isAddingRecipient } = useAddRecipient();
   const { mutate: deleteRecipient } = useDeleteRecipient();
 
-  const [smtpForm] = Form.useForm();
-  const [testForm] = Form.useForm();
-  const [emailForm] = Form.useForm();
-  
-  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
+  const [smtpForm, setSmtpForm] = useState({
+    host: '',
+    port: 587,
+    secure: false,
+    user: '',
+    from_email: '',
+    pass: '',
+    is_active: true,
+  });
   const [checkedEvents, setCheckedEvents] = useState<string[]>([]);
+  const [newEmail, setNewEmail] = useState('');
+  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
+  const [testEmail, setTestEmail] = useState('');
+  const [showPass, setShowPass] = useState(false);
 
   useEffect(() => {
     if (smtpConfig) {
-      smtpForm.setFieldsValue({
-        host: smtpConfig.host,
-        port: smtpConfig.port,
-        secure: smtpConfig.secure,
-        user: smtpConfig.user,
-        from_email: smtpConfig.from_email,
-        is_active: smtpConfig.is_active,
+      setSmtpForm({
+        host: smtpConfig.host || '',
+        port: smtpConfig.port || 587,
+        secure: !!smtpConfig.secure,
+        user: smtpConfig.user || '',
+        from_email: smtpConfig.from_email || '',
+        is_active: smtpConfig.is_active !== false,
         pass: '',
       });
     }
-  }, [smtpConfig, smtpForm]);
+  }, [smtpConfig]);
 
   useEffect(() => {
-    if (events) {
-      setCheckedEvents(events);
-    }
+    if (events) setCheckedEvents(events);
   }, [events]);
 
   if (!canConfigEmail) {
     return (
-      <div className="bg-white p-8 rounded-xl border border-gray-200 text-center text-gray-500">
+      <Card className="p-8 text-center text-sm text-slate-500">
         Bạn không có quyền cấu hình email hệ thống.
-      </div>
+      </Card>
     );
   }
 
-  const handleSmtpSubmit = (values: any) => {
-    updateSmtp(values);
+  const toggleEvent = (val: string) => {
+    setCheckedEvents((prev) =>
+      prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val],
+    );
   };
 
-  const handleTestSubmit = (values: any) => {
-    testSmtp(values.test_email, {
-      onSuccess: () => setIsTestModalOpen(false),
+  const handleSmtpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateSmtp(smtpForm);
+  };
+
+  const handleAddEmail = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEmail.trim()) return;
+    addRecipient({ gia_tri: newEmail.trim() }, { onSuccess: () => setNewEmail('') });
+  };
+
+  const handleTestSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!testEmail.trim()) return;
+    testSmtp(testEmail.trim(), {
+      onSuccess: () => {
+        setIsTestModalOpen(false);
+        setTestEmail('');
+      },
     });
   };
-
-  const handleSaveEvents = () => {
-    saveEvents(checkedEvents);
-  };
-
-  const handleAddEmail = (values: any) => {
-    addRecipient({ gia_tri: values.email }, {
-      onSuccess: () => emailForm.resetFields()
-    });
-  };
-
-  const recipientColumns = [
-    { title: 'Địa chỉ Email nhận thông báo', dataIndex: 'gia_tri', key: 'gia_tri' },
-    {
-      title: 'Hành động',
-      key: 'actions',
-      width: 120,
-      render: (_: any, record: any) => (
-        <Popconfirm title="Bạn có chắc muốn xóa email này khỏi danh sách?" onConfirm={() => deleteRecipient(record.id)}>
-          <Button type="link" danger size="small">Xóa</Button>
-        </Popconfirm>
-      ),
-    },
-  ];
 
   return (
-    <Card className="rounded-xl border border-gray-200 shadow-sm" styles={{ body: { padding: '24px' } }}>
-      <div className="mb-6">
-        <Title level={4} className="!m-0 text-gray-800 flex items-center gap-2">
-          <MailOutlined className="text-blue-500" />
-          Cấu hình Email Thông báo Hệ thống
-        </Title>
-        <Text type="secondary" className="text-sm">
-          Thiết lập thông số máy chủ gửi thư (SMTP) và danh sách địa chỉ nhận thông báo khi hồ sơ thay đổi hoặc sắp hết hạn.
-        </Text>
-      </div>
-      
-      <Tabs defaultActiveKey="1">
-        {/* TAB 1: SMTP CONFIG */}
-        <Tabs.TabPane tab="Cấu hình Mail Gửi (SMTP)" key="1">
-          <Card loading={isSmtpLoading} className="max-w-2xl border-gray-100 bg-gray-50/50">
-            <Form
-              form={smtpForm}
-              layout="vertical"
-              onFinish={handleSmtpSubmit}
-              initialValues={{ secure: false, is_active: true }}
+    <Card className="p-5 sm:p-6 space-y-5">
+      <h2 className="text-base font-semibold text-slate-900 m-0 flex items-center gap-2">
+        <Mail className="h-4 w-4 text-emerald-600" />
+        Cấu hình Email Thông báo Hệ thống
+      </h2>
+
+      <Tabs defaultValue="smtp">
+        <TabsList>
+          <TabsTrigger value="smtp">
+            <Server className="h-3.5 w-3.5" />
+            Cấu hình Mail Gửi (SMTP)
+          </TabsTrigger>
+          <TabsTrigger value="recipients">
+            <Bell className="h-3.5 w-3.5" />
+            Nhận Thông báo &amp; Sự kiện
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="smtp">
+          {isSmtpLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSmtpSubmit}
+              className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-5 space-y-4"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                <Form.Item name="host" label="Máy chủ SMTP (Host)" rules={[{ required: true, message: 'Vui lòng nhập Host' }]}>
-                  <Input placeholder="VD: smtp.gmail.com" />
-                </Form.Item>
-                <Form.Item name="port" label="Cổng (Port)" rules={[{ required: true, message: 'Vui lòng nhập Port' }]}>
-                  <InputNumber className="w-full" placeholder="VD: 587" />
-                </Form.Item>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="smtp-host">Máy chủ SMTP (Host) *</Label>
+                  <Input
+                    id="smtp-host"
+                    name="host"
+                    required
+                    placeholder="VD: smtp.gmail.com"
+                    value={smtpForm.host}
+                    onChange={(e) => setSmtpForm((p) => ({ ...p, host: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="smtp-port">Cổng (Port) *</Label>
+                  <Input
+                    id="smtp-port"
+                    name="port"
+                    required
+                    type="number"
+                    placeholder="VD: 587"
+                    value={smtpForm.port}
+                    onChange={(e) => setSmtpForm((p) => ({ ...p, port: Number(e.target.value) }))}
+                  />
+                </div>
               </div>
 
-              <Form.Item name="secure" label="Bảo mật SSL/TLS" valuePropName="checked">
-                <Switch />
-              </Form.Item>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-                <Form.Item name="user" label="Tài khoản đăng nhập" rules={[{ required: true, message: 'Vui lòng nhập tài khoản' }]}>
-                  <Input placeholder="VD: email@example.com" />
-                </Form.Item>
-                <Form.Item name="from_email" label="Email hiển thị người gửi" rules={[{ required: true, message: 'Vui lòng nhập email gửi' }]}>
-                  <Input placeholder="VD: noreply@example.com" />
-                </Form.Item>
+              <div className="flex flex-wrap gap-6">
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={smtpForm.secure}
+                    onCheckedChange={(v) => setSmtpForm((p) => ({ ...p, secure: v }))}
+                  />
+                  <span className="text-xs font-medium text-slate-700">Bảo mật SSL/TLS</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={smtpForm.is_active}
+                    onCheckedChange={(v) => setSmtpForm((p) => ({ ...p, is_active: v }))}
+                  />
+                  <span className="text-xs font-medium text-slate-700">Kích hoạt gửi mail</span>
+                </div>
               </div>
 
-              <Form.Item name="pass" label="Mật khẩu ứng dụng">
-                <Input.Password placeholder="Để trống nếu không muốn đổi mật khẩu" />
-              </Form.Item>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="smtp-user">Tài khoản đăng nhập *</Label>
+                  <Input
+                    id="smtp-user"
+                    name="user"
+                    autoComplete="username"
+                    required
+                    placeholder="VD: email@example.com"
+                    value={smtpForm.user}
+                    onChange={(e) => setSmtpForm((p) => ({ ...p, user: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="smtp-from">Email hiển thị người gửi *</Label>
+                  <Input
+                    id="smtp-from"
+                    name="from_email"
+                    required
+                    placeholder="VD: noreply@example.com"
+                    value={smtpForm.from_email}
+                    onChange={(e) => setSmtpForm((p) => ({ ...p, from_email: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className="max-w-md">
+                <Label htmlFor="smtp-pass">Mật khẩu ứng dụng</Label>
+                <div className="relative">
+                  <Input
+                    id="smtp-pass"
+                    name="pass"
+                    type={showPass ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Để trống nếu không muốn đổi mật khẩu"
+                    value={smtpForm.pass}
+                    onChange={(e) => setSmtpForm((p) => ({ ...p, pass: e.target.value }))}
+                    className="pr-9"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    onClick={() => setShowPass((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 border-0 bg-transparent p-0 cursor-pointer"
+                  >
+                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
 
               {smtpConfig?.pass_configured && (
-                <Alert message="Mật khẩu SMTP đã được cấu hình và lưu an toàn." type="success" showIcon className="mb-4" />
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                  Mật khẩu SMTP đã được cấu hình và lưu an toàn.
+                </div>
               )}
 
-              <Form.Item name="is_active" label="Trạng thái sử dụng" valuePropName="checked">
-                <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
-              </Form.Item>
-
-              <div className="flex flex-wrap gap-3 pt-2">
-                <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={isUpdatingSmtp}>
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                <Button type="submit" disabled={isUpdatingSmtp}>
+                  {isUpdatingSmtp ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
                   Lưu cấu hình SMTP
                 </Button>
-                <Button icon={<SendOutlined />} onClick={() => setIsTestModalOpen(true)}>
+                <Button variant="outline" onClick={() => setIsTestModalOpen(true)}>
+                  <Send className="h-4 w-4" />
                   Gửi mail thử nghiệm
                 </Button>
               </div>
-            </Form>
-          </Card>
-        </Tabs.TabPane>
+            </form>
+          )}
+        </TabsContent>
 
-        {/* TAB 2: RECIPIENTS CONFIG */}
-        <Tabs.TabPane tab="Cấu hình Nhận Thông báo & Sự kiện" key="2">
-          <Row gutter={[24, 24]}>
-            <Col xs={24} md={10}>
-              <Card title="Sự kiện Kích hoạt Gửi Mail" loading={isEventsLoading} className="border-gray-200">
-                <Text type="secondary" className="block mb-4 text-xs">
-                  Chọn các sự kiện hệ thống tự động gửi email thông báo tới danh sách người nhận.
-                </Text>
-                <Checkbox.Group 
-                  options={EVENT_OPTIONS} 
-                  value={checkedEvents} 
-                  onChange={(list) => setCheckedEvents(list as string[])}
-                  className="flex flex-col gap-3 mb-6"
+        <TabsContent value="recipients">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+            <Card className="md:col-span-5 p-4 space-y-4">
+              <div className="text-sm font-semibold text-slate-900">Sự kiện Kích hoạt Gửi Mail</div>
+              {isEventsLoading ? (
+                <Skeleton className="h-40 w-full" />
+              ) : (
+                <div className="space-y-2.5">
+                  {EVENT_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.value}
+                      className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checkedEvents.includes(opt.value)}
+                        onChange={() => toggleEvent(opt.value)}
+                        className="h-4 w-4 rounded border-slate-300 accent-emerald-600 cursor-pointer"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <Button
+                size="sm"
+                disabled={isSavingEvents}
+                onClick={() => saveEvents(checkedEvents)}
+              >
+                {isSavingEvents ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                Lưu cài đặt sự kiện
+              </Button>
+            </Card>
+
+            <Card className="md:col-span-7 p-4 space-y-4">
+              <div className="text-sm font-semibold text-slate-900">
+                Danh sách Email Nhận Thông Báo
+              </div>
+              <form onSubmit={handleAddEmail} className="flex gap-2">
+                <Input
+                  type="email"
+                  required
+                  placeholder="Nhập địa chỉ email nhận..."
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="flex-1"
                 />
-                <Button type="primary" icon={<SaveOutlined />} onClick={handleSaveEvents} loading={isSavingEvents}>
-                  Lưu cài đặt sự kiện
+                <Button type="submit" size="sm" disabled={isAddingRecipient}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Thêm
                 </Button>
-              </Card>
-            </Col>
-            
-            <Col xs={24} md={14}>
-              <Card title="Danh sách Email Nhận Thông Báo" className="border-gray-200">
-                <Text type="secondary" className="block mb-4 text-xs">
-                  Các email này sẽ nhận được thông báo khi các sự kiện đánh dấu bên cạnh diễn ra.
-                </Text>
+              </form>
 
-                <Form form={emailForm} onFinish={handleAddEmail} className="mb-4 flex flex-col sm:flex-row gap-2 sm:items-start">
-                  <Form.Item
-                    name="email"
-                    className="flex-1 !mb-0"
-                    rules={[{ required: true, type: 'email', message: 'Email không hợp lệ' }]}
-                  >
-                    <Input placeholder="Nhập địa chỉ email nhận..." className="w-full" />
-                  </Form.Item>
-                  <Form.Item className="!mb-0 shrink-0">
-                    <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={isAddingRecipient} className="w-full sm:w-auto">
-                      Thêm
-                    </Button>
-                  </Form.Item>
-                </Form>
-
-                <Table 
-                  dataSource={recipients} 
-                  columns={recipientColumns} 
-                  rowKey="id" 
-                  loading={isRecipientsLoading}
-                  scroll={{ x: 'max-content' }}
-                  pagination={{ pageSize: 5 }}
-                  size="small"
-                />
-              </Card>
-            </Col>
-          </Row>
-        </Tabs.TabPane>
+              <div className="rounded-xl border border-slate-200/80 overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Địa chỉ Email nhận thông báo</TableHead>
+                      <TableHead className="w-20 text-right">Xóa</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {isRecipientsLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={2}>
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ) : !recipients || recipients.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={2} className="py-6 text-center text-xs text-slate-400">
+                          Chưa có email nào
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      recipients.map((r: any) => (
+                        <TableRow key={r.id}>
+                          <TableCell className="text-xs font-medium text-slate-800">
+                            {r.gia_tri}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label="Xóa email"
+                              title="Xóa email"
+                              className="text-slate-400 hover:text-red-600 hover:bg-red-50"
+                              onClick={() => {
+                                if (window.confirm(`Xóa email ${r.gia_tri}?`)) {
+                                  deleteRecipient(r.id);
+                                }
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          </div>
+        </TabsContent>
       </Tabs>
 
-      {/* MODAL TEST EMAIL */}
-      <Modal
-        title="Gửi email test nghiệm thu"
-        open={isTestModalOpen}
-        onCancel={() => setIsTestModalOpen(false)}
-        footer={null}
-        style={{ maxWidth: 'calc(100vw - 24px)' }}
-      >
-        <Form form={testForm} layout="vertical" onFinish={handleTestSubmit}>
-          <Form.Item name="test_email" label="Email nhận thư test" rules={[{ required: true, type: 'email', message: 'Vui lòng nhập email hợp lệ' }]}>
-            <Input placeholder="Nhập địa chỉ email của bạn..." />
-          </Form.Item>
-          <div className="text-right">
-            <Button onClick={() => setIsTestModalOpen(false)} className="mr-2">Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={isTestingSmtp}>Gửi thử</Button>
-          </div>
-        </Form>
-      </Modal>
+      <Dialog open={isTestModalOpen} onOpenChange={setIsTestModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Gửi email thử nghiệm</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleTestSubmit}>
+            <div className="px-6 py-4">
+              <Label>Email nhận thư test *</Label>
+              <Input
+                type="email"
+                required
+                placeholder="Nhập địa chỉ email của bạn..."
+                value={testEmail}
+                onChange={(e) => setTestEmail(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsTestModalOpen(false)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={isTestingSmtp}>
+                {isTestingSmtp ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+                Gửi ngay
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

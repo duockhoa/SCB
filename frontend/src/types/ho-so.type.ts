@@ -119,6 +119,7 @@ export interface HoSoChung {
   loai_ho_so_id?: number;
   loai_ho_so?: LoaiHoSo;
   cong_ty_so_huu_id?: number;
+  cong_ty_so_huu?: { id: number; ten_cong_ty?: string; ten_viet_tat?: string | null } | null;
   cong_ty_dung_ten_id?: number;
   cong_ty_phan_phoi_id?: number;
   du_lieu_dac_thu?: Record<string, any> | null;

@@ -1,7 +1,20 @@
-import { Modal, Form, Input, DatePicker, message, Alert } from 'antd';
+'use client';
+
+import { useState } from 'react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useThayThe } from '@/hooks/queries/useHoSo';
 import type { HoSoChung } from '@/types/ho-so.type';
-import LichSuThayDoiFields from './LichSuThayDoiFields';
+import LichSuThayDoiFields, { type LichSuFieldsValue } from './LichSuThayDoiFields';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input, Label } from '@/components/ui/input';
 
 interface Props {
   open: boolean;
@@ -10,72 +23,122 @@ interface Props {
 }
 
 export default function ThayTheModal({ open, onCancel, hoSo }: Props) {
-  const [form] = Form.useForm();
   const { mutate: thayThe, isPending } = useThayThe();
+  const [maHoSoMoi, setMaHoSoMoi] = useState('');
+  const [soChinhMoi, setSoChinhMoi] = useState('');
+  const [ngayCongBo, setNgayCongBo] = useState('');
+  const [ngayHetHan, setNgayHetHan] = useState('');
+  const [lichSu, setLichSu] = useState<LichSuFieldsValue>({});
 
-  const handleFinish = (values: any) => {
-    const payload = {
-      ...values,
-      ma_ho_so_moi: values.ma_ho_so_moi,
-      so_chinh_moi: values.so_chinh_moi,
-      ngay_cong_bo: values.ngay_cong_bo.format('YYYY-MM-DD'),
-      ngay_het_han: values.ngay_het_han ? values.ngay_het_han.format('YYYY-MM-DD') : undefined,
-      ngay_thay_doi: values.ngay_thay_doi ? values.ngay_thay_doi.format('YYYY-MM-DD') : undefined,
-      ngay_phe_duyet: values.ngay_phe_duyet ? values.ngay_phe_duyet.format('YYYY-MM-DD') : undefined,
-    };
-    
-    thayThe({ id: hoSo.id, data: payload }, {
-      onSuccess: () => {
-        message.success('Thay thế thành công! Hồ sơ cũ đã bị hủy.');
-        form.resetFields();
-        onCancel();
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!maHoSoMoi.trim() || !soChinhMoi.trim() || !ngayCongBo) {
+      toast.warning('Vui lòng nhập đầy đủ Mã hồ sơ mới, Số công bố mới và Ngày công bố');
+      return;
+    }
+
+    thayThe(
+      {
+        id: hoSo.id,
+        data: {
+          ...lichSu,
+          ten_san_pham: hoSo.ten_san_pham,
+          ma_ho_so_moi: maHoSoMoi.trim(),
+          so_chinh_moi: soChinhMoi.trim(),
+          ngay_cong_bo: ngayCongBo,
+          ngay_het_han: ngayHetHan || undefined,
+          ngay_thay_doi: lichSu.ngay_thay_doi || undefined,
+          ngay_phe_duyet: lichSu.ngay_phe_duyet || undefined,
+        },
       },
-      onError: (err: any) => {
-        message.error(err.response?.data?.message || 'Có lỗi xảy ra');
-      }
-    });
+      {
+        onSuccess: () => {
+          toast.success('Thay thế thành công! Hồ sơ cũ đã chuyển trạng thái Bị thay thế.');
+          setMaHoSoMoi('');
+          setSoChinhMoi('');
+          setNgayCongBo('');
+          setNgayHetHan('');
+          setLichSu({});
+          onCancel();
+        },
+        onError: (err: any) => {
+          toast.error(err?.response?.data?.message || 'Có lỗi xảy ra');
+        },
+      },
+    );
   };
 
   return (
-    <Modal
-      title={`Thay thế hồ sơ: ${hoSo.ten_san_pham}`}
-      open={open}
-      onCancel={onCancel}
-      onOk={() => form.submit()}
-      confirmLoading={isPending}
-      okText="Thực hiện Thay Thế"
-      cancelText="Hủy"
-      width={700}
-      style={{ maxWidth: 'calc(100vw - 24px)' }}
-      styles={{ body: { maxHeight: '72dvh', overflowY: 'auto' } }}
-    >
-      <Alert 
-        message="Lưu ý" 
-        description="Thao tác này sẽ tạo một hồ sơ mới và cập nhật trạng thái hồ sơ hiện tại thành Bị thay thế." 
-        type="warning" 
-        showIcon 
-        className="mb-4" 
-      />
-      <Form form={form} layout="vertical" onFinish={handleFinish} initialValues={{ ten_san_pham: hoSo.ten_san_pham }}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-          <Form.Item name="ma_ho_so_moi" label="Mã hồ sơ mới" rules={[{ required: true, message: 'Vui lòng nhập mã hồ sơ mới' }]}>
-            <Input placeholder="Nhập mã hồ sơ mới" />
-          </Form.Item>
-          <Form.Item name="so_chinh_moi" label="Số công bố/đăng ký mới" rules={[{ required: true, message: 'Vui lòng nhập số công bố' }]}>
-            <Input placeholder="Nhập số công bố mới" />
-          </Form.Item>
-        </div>
-        
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-          <Form.Item name="ngay_cong_bo" label="Ngày công bố mới" rules={[{ required: true, message: 'Vui lòng chọn ngày công bố' }]}>
-            <DatePicker className="w-full" format="DD/MM/YYYY" />
-          </Form.Item>
-          <Form.Item name="ngay_het_han" label="Ngày hết hạn mới">
-            <DatePicker className="w-full" format="DD/MM/YYYY" />
-          </Form.Item>
-        </div>
-        <LichSuThayDoiFields />
-      </Form>
-    </Modal>
+    <Dialog open={open} onOpenChange={(v) => !v && onCancel()}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Thay thế hồ sơ: {hoSo.ten_san_pham}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
+          <div className="px-6 py-4 overflow-y-auto space-y-3 flex-1">
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Thao tác này sẽ tạo một hồ sơ mới và cập nhật trạng thái hồ sơ hiện tại thành{' '}
+                <strong>Bị thay thế</strong>.
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Mã hồ sơ mới *</Label>
+                <Input
+                  required
+                  placeholder="Nhập mã hồ sơ mới"
+                  value={maHoSoMoi}
+                  onChange={(e) => setMaHoSoMoi(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Số công bố / đăng ký mới *</Label>
+                <Input
+                  required
+                  placeholder="Nhập số công bố mới"
+                  value={soChinhMoi}
+                  onChange={(e) => setSoChinhMoi(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Ngày công bố mới *</Label>
+                <Input
+                  type="date"
+                  required
+                  value={ngayCongBo}
+                  onChange={(e) => setNgayCongBo(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label>Ngày hết hạn mới</Label>
+                <Input
+                  type="date"
+                  value={ngayHetHan}
+                  onChange={(e) => setNgayHetHan(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <LichSuThayDoiFields
+              value={lichSu}
+              onChange={(patch) => setLichSu((p) => ({ ...p, ...patch }))}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={onCancel}>Hủy</Button>
+            <Button type="submit" disabled={isPending}>
+              {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Thực hiện Thay Thế
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

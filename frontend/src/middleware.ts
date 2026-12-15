@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // Cho phép tải tự do các file tĩnh (logo, icon, ảnh...) kể cả khi chưa đăng nhập
+  if (/\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|woff|woff2)$/i.test(pathname)) {
+    return NextResponse.next();
+  }
+
   // --- HỖ TRỢ TEST LOCAL: Gán thẻ qua URL ---
   const urlToken = request.nextUrl.searchParams.get('setToken');
   if (urlToken) {
@@ -21,7 +28,7 @@ export function middleware(request: NextRequest) {
     // Chuyển hướng người dùng về trang HRM login
     const authUrl = process.env.NEXT_PUBLIC_FRONTEND_ROOT_URL || 'https://hrm.dkpharma.io.vn';
     const redirectUrl = encodeURIComponent(request.url);
-    
+
     return NextResponse.redirect(`${authUrl}/login?redirect=${redirectUrl}`);
   }
 

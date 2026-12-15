@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import Cookies from 'js-cookie';
-import { notification } from 'antd';
+import { toast } from 'sonner';
 import { API_URL } from '@/constants/endpoints';
 import dayjs from 'dayjs';
 import { useNotificationStore } from '@/store/notificationStore';
@@ -23,7 +23,6 @@ export const useSocket = () => useContext(SocketContext);
 export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
-  const [api, contextHolder] = notification.useNotification();
 
   useEffect(() => {
     const token = Cookies.get('accessToken');
@@ -41,46 +40,32 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       transports: ['websocket', 'polling'],
     });
 
-    socketInstance.on('connect', () => {
-      console.log('Connected to WebSocket server');
-      setIsConnected(true);
-    });
-
-    socketInstance.on('disconnect', () => {
-      console.log('Disconnected from WebSocket server');
-      setIsConnected(false);
-    });
+    socketInstance.on('connect', () => setIsConnected(true));
+    socketInstance.on('disconnect', () => setIsConnected(false));
 
     socketInstance.on('profileUpdated', (data: any) => {
-      const { ma_ho_so, ten_san_pham, action, time, tinh_trang, noi_dung } = data;
-      
-      let message = 'Cập nhật hồ sơ';
+      const { ma_ho_so, ten_san_pham, action, time, noi_dung } = data;
+
+      let title = 'Cập nhật hồ sơ';
       let description = `Hồ sơ ${ma_ho_so} - ${ten_san_pham} vừa được cập nhật.`;
 
       if (action === 'THAY_DOI') {
-        message = 'Có thay đổi mới trên hồ sơ';
+        title = 'Có thay đổi mới trên hồ sơ';
         description = `Hồ sơ ${ma_ho_so} vừa có cập nhật: ${noi_dung || 'N/A'}.`;
       } else if (action === 'UPDATE_LICH_SU') {
-        message = 'Cập nhật trạng thái thay đổi';
+        title = 'Cập nhật trạng thái thay đổi';
         description = `Hồ sơ ${ma_ho_so} vừa được cập nhật lịch sử thay đổi.`;
       }
 
       description += `\nThời gian: ${dayjs(time).format('DD/MM/YYYY HH:mm:ss')}`;
 
-      // 1. Toast popup (giữ nguyên)
-      api.info({
-        message,
-        description: <span style={{ whiteSpace: 'pre-wrap' }}>{description}</span>,
-        placement: 'topRight',
-        duration: 5,
-      });
+      toast.info(title, { description, duration: 5000 });
 
-      // 2. Lưu vào notification store (cho bell icon)
       useNotificationStore.getState().addNotification({
-        title: message,
+        title,
         message: description,
         maHoSo: ma_ho_so,
-        link: ma_ho_so ? `/ho-so/${data.hoSoId || ''}` : undefined,
+        link: ma_ho_so ? `/ho-so?id=${data.hoSoId || ''}` : undefined,
       });
     });
 
@@ -89,11 +74,10 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     return () => {
       socketInstance.disconnect();
     };
-  }, [api]);
+  }, []);
 
   return (
     <SocketContext.Provider value={{ socket, isConnected }}>
-      {contextHolder}
       {children}
     </SocketContext.Provider>
   );

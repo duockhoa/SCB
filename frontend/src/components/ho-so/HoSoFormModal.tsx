@@ -1,6 +1,9 @@
-import { Modal, Form, Input, Select, message, Divider, DatePicker, Switch } from 'antd';
-import { useEffect, useMemo } from 'react';
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import dayjs from 'dayjs';
+import { toast } from 'sonner';
 import { useCreateHoSo, useUpdateHoSo } from '@/hooks/queries/useHoSo';
 import { useCongTyList } from '@/hooks/queries/useCongTy';
 import { useLoaiHoSoList, useTinhTrangList } from '@/hooks/queries/useDanhMuc';
@@ -16,6 +19,16 @@ import FormTpbvskTuCongBo from './forms/FormTpbvskTuCongBo';
 import FormCfsCpp from './forms/FormCfsCpp';
 import DynamicFieldsForm from './forms/DynamicFieldsForm';
 import UploadOrLinkInput from '../common/UploadOrLinkInput';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input, Label, SelectField, Textarea } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 
 interface Props {
   mode: 'create' | 'edit';
@@ -26,16 +39,31 @@ interface Props {
 
 const LEGACY_CODES = new Set(Object.values(LOAI_HO_SO_CODE));
 
+const EMPTY_FORM = {
+  ma_ho_so: '',
+  so_chinh: '',
+  ten_san_pham: '',
+  loai_ho_so_id: '',
+  tinh_trang_id: '',
+  cong_ty_so_huu_id: '',
+  ngay_cong_bo: '',
+  ngay_het_han: '',
+  ap_dung_quy_dinh_tam_thoi: false,
+  ngay_het_han_quy_dinh: '',
+  can_cu_quy_dinh: '',
+  tai_lieu_quy_dinh_url: '',
+  ghi_chu: '',
+  ho_so_luu_url: '',
+};
+
 export default function HoSoFormModal({ mode, open, onCancel, initialData }: Props) {
-  const [form] = Form.useForm();
   const { mutate: createHoSo, isPending: creating } = useCreateHoSo();
   const { mutate: updateHoSo, isPending: updating } = useUpdateHoSo();
 
-  const { data: congTyResult, isLoading: loadingCongTy } = useCongTyList({ limit: 1000 });
+  const { data: congTyResult } = useCongTyList({ limit: 1000 });
   const dsCongTy = congTyResult?.data || [];
 
-  const { data: loaiHoSoResult, isLoading: loadingLoaiHoSo } = useLoaiHoSoList(false);
-
+  const { data: loaiHoSoResult } = useLoaiHoSoList(false);
   const loaiHoSoList = useMemo(() => {
     const activeLoaiHoSoList: LoaiHoSo[] = loaiHoSoResult?.data || [];
     if (
@@ -48,11 +76,13 @@ export default function HoSoFormModal({ mode, open, onCancel, initialData }: Pro
     return activeLoaiHoSoList;
   }, [loaiHoSoResult?.data, mode, initialData]);
 
-  const { data: tinhTrangResult, isLoading: loadingTinhTrang } = useTinhTrangList();
+  const { data: tinhTrangResult } = useTinhTrangList();
   const tinhTrangList = tinhTrangResult?.data || [];
 
-  const currentLoaiHoSoId = Form.useWatch('loai_ho_so_id', form);
-  const isApDungQuyDinhWatch = Form.useWatch('ap_dung_quy_dinh_tam_thoi', form);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [thongTinRieng, setThongTinRieng] = useState<Record<string, any>>({});
+
+  const currentLoaiHoSoId = form.loai_ho_so_id ? Number(form.loai_ho_so_id) : undefined;
   const currentLoaiObj =
     loaiHoSoList.find((l) => l.id === currentLoaiHoSoId) ||
     (initialData?.loai_ho_so_id === currentLoaiHoSoId ? initialData?.loai_ho_so : undefined);
@@ -62,265 +92,374 @@ export default function HoSoFormModal({ mode, open, onCancel, initialData }: Pro
   const hasSpecificSection = hasLegacyForm || currentCustomFields.length > 0;
 
   useEffect(() => {
-    if (open) {
-      if (mode === 'edit' && initialData) {
-        const rawRieng = extractThongTinRieng(initialData);
-        const editLoai =
-          loaiHoSoList.find((l) => l.id === initialData.loai_ho_so_id) || initialData.loai_ho_so;
-        const editCustomFields = getCustomFields(editLoai);
-        const thong_tin_rieng: Record<string, unknown> | undefined = rawRieng ? { ...rawRieng } : undefined;
+    if (!open) return;
+    if (mode === 'edit' && initialData) {
+      const rawRieng = extractThongTinRieng(initialData);
+      const editLoai =
+        loaiHoSoList.find((l) => l.id === initialData.loai_ho_so_id) || initialData.loai_ho_so;
+      const editCustomFields = getCustomFields(editLoai);
+      const riengCopy: Record<string, any> = rawRieng ? { ...rawRieng } : {};
 
-        if (thong_tin_rieng && editCustomFields.length > 0) {
-          for (const field of editCustomFields) {
-            const val = thong_tin_rieng[field.key];
-            if (field.type === 'date' && val) {
-              thong_tin_rieng[field.key] = dayjs(val as string | number | Date);
-            }
-          }
+      for (const field of editCustomFields) {
+        const val = riengCopy[field.key];
+        if (field.type === 'date' && val) {
+          riengCopy[field.key] = dayjs(val).format('YYYY-MM-DD');
         }
+      }
 
-        form.setFieldsValue({
-          ma_ho_so: initialData.ma_ho_so,
-          so_chinh: initialData.so_chinh,
-          ten_san_pham: initialData.ten_san_pham,
-          loai_ho_so_id: initialData.loai_ho_so_id,
-          tinh_trang_id: initialData.tinh_trang_id,
-          cong_ty_so_huu_id: initialData.cong_ty_so_huu_id,
-          ngay_cong_bo: initialData.ngay_cong_bo ? dayjs(initialData.ngay_cong_bo) : undefined,
-          ngay_het_han: initialData.ngay_het_han ? dayjs(initialData.ngay_het_han) : undefined,
-          ap_dung_quy_dinh_tam_thoi: initialData.ap_dung_quy_dinh_tam_thoi ?? false,
-          ngay_het_han_quy_dinh: initialData.ngay_het_han_quy_dinh ? dayjs(initialData.ngay_het_han_quy_dinh) : undefined,
-          can_cu_quy_dinh: initialData.can_cu_quy_dinh || '',
-          tai_lieu_quy_dinh_url: initialData.tai_lieu_quy_dinh_url || '',
-          ghi_chu: initialData.ghi_chu || '',
-          ho_so_luu_url: initialData.ho_so_luu_url || '',
-          thong_tin_rieng,
-        });
-      } else if (mode === 'create') {
-        form.resetFields();
+      setForm({
+        ma_ho_so: initialData.ma_ho_so || '',
+        so_chinh: initialData.so_chinh || '',
+        ten_san_pham: initialData.ten_san_pham || '',
+        loai_ho_so_id: initialData.loai_ho_so_id ? String(initialData.loai_ho_so_id) : '',
+        tinh_trang_id: initialData.tinh_trang_id ? String(initialData.tinh_trang_id) : '',
+        cong_ty_so_huu_id: initialData.cong_ty_so_huu_id ? String(initialData.cong_ty_so_huu_id) : '',
+        ngay_cong_bo: initialData.ngay_cong_bo ? dayjs(initialData.ngay_cong_bo).format('YYYY-MM-DD') : '',
+        ngay_het_han: initialData.ngay_het_han ? dayjs(initialData.ngay_het_han).format('YYYY-MM-DD') : '',
+        ap_dung_quy_dinh_tam_thoi: initialData.ap_dung_quy_dinh_tam_thoi ?? false,
+        ngay_het_han_quy_dinh: initialData.ngay_het_han_quy_dinh
+          ? dayjs(initialData.ngay_het_han_quy_dinh).format('YYYY-MM-DD')
+          : '',
+        can_cu_quy_dinh: initialData.can_cu_quy_dinh || '',
+        tai_lieu_quy_dinh_url: initialData.tai_lieu_quy_dinh_url || '',
+        ghi_chu: initialData.ghi_chu || '',
+        ho_so_luu_url: initialData.ho_so_luu_url || '',
+      });
+      setThongTinRieng(riengCopy);
+    } else {
+      setForm(EMPTY_FORM);
+      setThongTinRieng({});
+    }
+  }, [open, mode, initialData, loaiHoSoList]);
+
+  const handleLoaiChange = (newLoaiId: string) => {
+    if (
+      mode === 'edit' &&
+      initialData?.loai_ho_so_id &&
+      newLoaiId !== String(initialData.loai_ho_so_id)
+    ) {
+      if (
+        !window.confirm(
+          'Việc đổi loại hồ sơ sẽ xóa toàn bộ dữ liệu đặc thù đã nhập trước đó. Bạn có chắc chắn muốn đổi?',
+        )
+      ) {
+        return;
       }
     }
-  }, [open, mode, initialData, form, loaiHoSoList]);
-
-  const handleValuesChange = (changedValues: any) => {
-    if (changedValues.loai_ho_so_id) {
-      if (mode === 'edit' && initialData?.loai_ho_so_id && changedValues.loai_ho_so_id !== initialData.loai_ho_so_id) {
-        Modal.confirm({
-          title: 'Cảnh báo thay đổi Loại hồ sơ',
-          content: 'Việc đổi loại hồ sơ sẽ xóa toàn bộ dữ liệu đặc thù đã nhập trước đó. Bạn có chắc chắn muốn đổi?',
-          onOk: () => {
-            form.setFieldValue('thong_tin_rieng', undefined);
-          },
-          onCancel: () => {
-            form.setFieldValue('loai_ho_so_id', initialData.loai_ho_so_id);
-          },
-        });
-      } else {
-        form.setFieldValue('thong_tin_rieng', undefined);
-      }
-    }
+    setForm((p) => ({ ...p, loai_ho_so_id: newLoaiId }));
+    setThongTinRieng({});
   };
 
-  const handleFinish = (values: any) => {
-    const payload = {
-      ...values,
-      ngay_cong_bo: values.ngay_cong_bo ? values.ngay_cong_bo.format('YYYY-MM-DD') : undefined,
-      ngay_het_han: values.ngay_het_han ? values.ngay_het_han.format('YYYY-MM-DD') : (mode === 'edit' ? null : undefined),
-      ap_dung_quy_dinh_tam_thoi: values.ap_dung_quy_dinh_tam_thoi ?? false,
-      ngay_het_han_quy_dinh: values.ap_dung_quy_dinh_tam_thoi && values.ngay_het_han_quy_dinh
-        ? values.ngay_het_han_quy_dinh.format('YYYY-MM-DD')
-        : null,
-      can_cu_quy_dinh: values.ap_dung_quy_dinh_tam_thoi ? values.can_cu_quy_dinh : null,
-      tai_lieu_quy_dinh_url: values.ap_dung_quy_dinh_tam_thoi ? values.tai_lieu_quy_dinh_url : null,
-    };
+  const updateRieng = (key: string, val: any) => {
+    setThongTinRieng((prev) => ({ ...prev, [key]: val }));
+  };
 
-    if (payload.thong_tin_rieng && typeof payload.thong_tin_rieng === 'object') {
-      const { id: _id, ho_so_chung_id: _cid, ...cleanRieng } = payload.thong_tin_rieng;
-      for (const field of currentCustomFields) {
-        if (field.type === 'date' && cleanRieng[field.key] && dayjs.isDayjs(cleanRieng[field.key])) {
-          cleanRieng[field.key] = cleanRieng[field.key].format('YYYY-MM-DD');
-        }
-      }
-      payload.thong_tin_rieng = cleanRieng;
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.ma_ho_so.trim() || !form.ten_san_pham.trim() || !form.loai_ho_so_id) {
+      toast.warning('Vui lòng nhập Mã hồ sơ, Tên sản phẩm và Loại hồ sơ');
+      return;
     }
+
+    const { id: _id, ho_so_chung_id: _cid, ...cleanRieng } = thongTinRieng;
+
+    const payload: any = {
+      ma_ho_so: form.ma_ho_so.trim(),
+      so_chinh: form.so_chinh.trim() || undefined,
+      ten_san_pham: form.ten_san_pham.trim(),
+      loai_ho_so_id: Number(form.loai_ho_so_id),
+      tinh_trang_id: form.tinh_trang_id ? Number(form.tinh_trang_id) : undefined,
+      cong_ty_so_huu_id: form.cong_ty_so_huu_id ? Number(form.cong_ty_so_huu_id) : undefined,
+      ngay_cong_bo: form.ngay_cong_bo || undefined,
+      ngay_het_han: form.ngay_het_han || (mode === 'edit' ? null : undefined),
+      ap_dung_quy_dinh_tam_thoi: form.ap_dung_quy_dinh_tam_thoi,
+      ngay_het_han_quy_dinh:
+        form.ap_dung_quy_dinh_tam_thoi && form.ngay_het_han_quy_dinh
+          ? form.ngay_het_han_quy_dinh
+          : null,
+      can_cu_quy_dinh: form.ap_dung_quy_dinh_tam_thoi ? form.can_cu_quy_dinh.trim() || null : null,
+      tai_lieu_quy_dinh_url: form.ap_dung_quy_dinh_tam_thoi
+        ? form.tai_lieu_quy_dinh_url || null
+        : null,
+      ghi_chu: form.ghi_chu.trim() || undefined,
+      ho_so_luu_url: form.ho_so_luu_url || undefined,
+      thong_tin_rieng: Object.keys(cleanRieng).length > 0 ? cleanRieng : undefined,
+    };
 
     if (mode === 'create') {
       createHoSo(payload, {
         onSuccess: () => {
-          message.success('Tạo mới hồ sơ thành công!');
-          form.resetFields();
+          toast.success('Tạo mới hồ sơ thành công!');
+          setForm(EMPTY_FORM);
+          setThongTinRieng({});
           onCancel();
         },
         onError: (err: any) => {
-          const errMsg = Array.isArray(err.response?.data?.message)
+          const errMsg = Array.isArray(err?.response?.data?.message)
             ? err.response.data.message.join(', ')
-            : (err.response?.data?.message || err.message || 'Lỗi khi tạo mới');
-          message.error(errMsg);
+            : err?.response?.data?.message || err?.message || 'Lỗi khi tạo mới';
+          toast.error(errMsg);
         },
       });
-    } else {
-      if (!initialData?.id) return;
-      updateHoSo({ id: initialData.id, data: payload }, {
-        onSuccess: () => {
-          message.success('Cập nhật hồ sơ thành công!');
-          onCancel();
+    } else if (initialData?.id) {
+      updateHoSo(
+        { id: initialData.id, data: payload },
+        {
+          onSuccess: () => {
+            toast.success('Cập nhật hồ sơ thành công!');
+            onCancel();
+          },
+          onError: (err: any) => {
+            const errMsg = Array.isArray(err?.response?.data?.message)
+              ? err.response.data.message.join(', ')
+              : err?.response?.data?.message || err?.message || 'Lỗi khi cập nhật';
+            toast.error(errMsg);
+          },
         },
-        onError: (err: any) => {
-          const errMsg = Array.isArray(err.response?.data?.message)
-            ? err.response.data.message.join(', ')
-            : (err.response?.data?.message || err.message || 'Lỗi khi cập nhật');
-          message.error(errMsg);
-        },
-      });
+      );
     }
   };
 
   const renderLegacyFields = () => {
     if (!currentMaLoai) return null;
     switch (currentMaLoai) {
-      case LOAI_HO_SO_CODE.THUOC: return <FormThuoc />;
-      case LOAI_HO_SO_CODE.MY_PHAM: return <FormMyPham />;
-      case LOAI_HO_SO_CODE.TBYT: return <FormTbyt />;
-      case LOAI_HO_SO_CODE.TPBVSK_CONG_BO: return <FormTpbvskCongBo />;
-      case LOAI_HO_SO_CODE.TPBVSK_TU_CONG_BO: return <FormTpbvskTuCongBo />;
-      case LOAI_HO_SO_CODE.CFS_CPP: return <FormCfsCpp />;
-      default: return null;
+      case LOAI_HO_SO_CODE.THUOC:
+        return <FormThuoc value={thongTinRieng} onChange={updateRieng} />;
+      case LOAI_HO_SO_CODE.MY_PHAM:
+        return <FormMyPham value={thongTinRieng} onChange={updateRieng} />;
+      case LOAI_HO_SO_CODE.TBYT:
+        return <FormTbyt value={thongTinRieng} onChange={updateRieng} />;
+      case LOAI_HO_SO_CODE.TPBVSK_CONG_BO:
+        return <FormTpbvskCongBo value={thongTinRieng} onChange={updateRieng} />;
+      case LOAI_HO_SO_CODE.TPBVSK_TU_CONG_BO:
+        return <FormTpbvskTuCongBo value={thongTinRieng} onChange={updateRieng} />;
+      case LOAI_HO_SO_CODE.CFS_CPP:
+        return <FormCfsCpp value={thongTinRieng} onChange={updateRieng} />;
+      default:
+        return null;
     }
   };
 
   return (
-    <Modal
-      title={mode === 'create' ? 'Tạo mới Hồ Sơ' : 'Cập nhật Hồ Sơ'}
-      open={open}
-      onCancel={onCancel}
-      onOk={() => form.submit()}
-      confirmLoading={creating || updating}
-      okText="Lưu"
-      cancelText="Hủy"
-      width={720}
-      style={{ maxWidth: 'calc(100vw - 24px)' }}
-      styles={{ body: { maxHeight: '72dvh', overflowY: 'auto', overflowX: 'hidden' } }}
-    >
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={handleFinish}
-        onValuesChange={handleValuesChange}
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-          <Form.Item name="ma_ho_so" label="Mã hồ sơ" rules={[{ required: true, message: 'Vui lòng nhập mã hồ sơ' }]}>
-            <Input placeholder="Nhập mã hồ sơ" />
-          </Form.Item>
+    <Dialog open={open} onOpenChange={(v) => !v && onCancel()}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>
+            {mode === 'create' ? 'Tạo mới Hồ sơ Công bố' : `Cập nhật Hồ sơ: ${initialData?.ma_ho_so || ''}`}
+          </DialogTitle>
+        </DialogHeader>
 
-          <Form.Item name="so_chinh" label="Số công bố">
-            <Input placeholder="Nhập số công bố" />
-          </Form.Item>
-
-          <Form.Item name="ten_san_pham" label="Tên sản phẩm" rules={[{ required: true, message: 'Vui lòng nhập tên sản phẩm' }]}>
-            <Input placeholder="Nhập tên sản phẩm" />
-          </Form.Item>
-
-          <Form.Item name="loai_ho_so_id" label="Loại hồ sơ" rules={[{ required: true, message: 'Vui lòng chọn loại hồ sơ' }]}>
-            <Select placeholder="Chọn loại hồ sơ" loading={loadingLoaiHoSo}>
-              {loaiHoSoList.map((loai) => (
-                <Select.Option key={loai.id} value={loai.id}>
-                  {loai.ten_loai}{loai.trang_thai === false ? ' (Ngưng hoạt động)' : ''}
-                </Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-
-          <Form.Item name="tinh_trang_id" label="Trạng thái hồ sơ">
-            <Select placeholder="Chọn trạng thái" loading={loadingTinhTrang} allowClear>
-              {tinhTrangList.map((tt: any) => (
-                <Select.Option key={tt.id} value={tt.id}>{tt.ten_tinh_trang}</Select.Option>
-              ))}
-            </Select>
-          </Form.Item>
-
-          <Form.Item name="ngay_cong_bo" label="Ngày công bố/cấp">
-            <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="Chọn ngày" />
-          </Form.Item>
-
-          <Form.Item name="ngay_het_han" label="Ngày hết hạn">
-            <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="Chọn ngày" />
-          </Form.Item>
-
-          <Form.Item name="cong_ty_so_huu_id" label="Công ty / Đơn vị sở hữu">
-            <Select
-              showSearch
-              allowClear
-              placeholder="Nhập tên công ty để tìm kiếm..."
-              loading={loadingCongTy}
-              optionFilterProp="children"
-              filterOption={(input, option) => (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())}
-              options={dsCongTy.map((ct: any) => ({ value: ct.id, label: ct.ten_cong_ty }))}
-            />
-          </Form.Item>
-        </div>
-
-        <div className="mb-4 p-3 rounded-lg border border-indigo-100 bg-indigo-50/40">
-          <Form.Item
-            name="ap_dung_quy_dinh_tam_thoi"
-            label={<span className="font-semibold text-indigo-900">Áp dụng quy định cho phép tiếp tục sử dụng số công bố</span>}
-            valuePropName="checked"
-            style={{ marginBottom: isApDungQuyDinhWatch ? 12 : 0 }}
-            extra="Bật khi hồ sơ có hạn in trên giấy phép gốc không đổi nhưng vẫn còn hiệu lực theo Nghị quyết, Nghị định gia hạn tạm thời"
-          >
-            <Switch checkedChildren="Đang áp dụng" unCheckedChildren="Tắt" />
-          </Form.Item>
-
-          {isApDungQuyDinhWatch && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 mt-3">
-              <Form.Item
-                name="can_cu_quy_dinh"
-                label="Căn cứ pháp lý quy định"
-                rules={[{ required: true, message: 'Nhập căn cứ văn bản (VD: NQ 80/2023, NĐ 07/2023)' }]}
-              >
-                <Input placeholder="VD: Nghị quyết 80/2023/QH15" />
-              </Form.Item>
-
-              <Form.Item
-                name="ngay_het_han_quy_dinh"
-                label="Hạn sử dụng theo quy định (Không bắt buộc)"
-              >
-                <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="Chọn ngày (nếu có)" allowClear />
-              </Form.Item>
-
-              <div className="sm:col-span-2">
-                <Form.Item
-                  name="tai_lieu_quy_dinh_url"
-                  label="Tài liệu / Công văn quy định đính kèm (Link hoặc tải file lên)"
-                  extra="Có thể dán link ngoài (Google Drive, văn bản...) hoặc bấm Upload để tải file trực tiếp từ máy tính"
-                >
-                  <UploadOrLinkInput placeholder="Dán link hoặc tải file công văn/văn bản quy định lên..." />
-                </Form.Item>
+        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
+          <div className="px-6 py-4 overflow-y-auto space-y-4 flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="hoso-ma">Mã hồ sơ *</Label>
+                <Input
+                  id="hoso-ma"
+                  name="ma_ho_so"
+                  required
+                  disabled={mode === 'edit'}
+                  placeholder="VD: HS-2026-001"
+                  value={form.ma_ho_so}
+                  onChange={(e) => setForm((p) => ({ ...p, ma_ho_so: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="hoso-so-chinh">Số công bố / Đăng ký</Label>
+                <Input
+                  id="hoso-so-chinh"
+                  name="so_chinh"
+                  placeholder="Nhập số công bố (nếu có)"
+                  value={form.so_chinh}
+                  onChange={(e) => setForm((p) => ({ ...p, so_chinh: e.target.value }))}
+                />
               </div>
             </div>
-          )}
-        </div>
 
-        <Form.Item name="ghi_chu" label="Ghi chú">
-          <Input.TextArea rows={2} placeholder="Ghi chú thêm..." />
-        </Form.Item>
+            <div>
+              <Label htmlFor="hoso-ten-sp">Tên sản phẩm *</Label>
+              <Input
+                id="hoso-ten-sp"
+                name="ten_san_pham"
+                required
+                placeholder="Nhập tên sản phẩm"
+                value={form.ten_san_pham}
+                onChange={(e) => setForm((p) => ({ ...p, ten_san_pham: e.target.value }))}
+              />
+            </div>
 
-        <Form.Item
-          name="ho_so_luu_url"
-          label="Link thư mục lưu Hồ sơ"
-        >
-          <UploadOrLinkInput placeholder="Đường dẫn đến thư mục chứa hồ sơ (Google Drive, OneDrive...)" />
-        </Form.Item>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <Label htmlFor="hoso-loai">Loại hồ sơ *</Label>
+                <SelectField
+                  id="hoso-loai"
+                  name="loai_ho_so_id"
+                  required
+                  value={form.loai_ho_so_id}
+                  onChange={(e) => handleLoaiChange(e.target.value)}
+                >
+                  <option value="">-- Chọn loại hồ sơ --</option>
+                  {loaiHoSoList.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.ten_loai}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <div>
+                <Label htmlFor="hoso-tinh-trang">Trạng thái</Label>
+                <SelectField
+                  id="hoso-tinh-trang"
+                  name="tinh_trang_id"
+                  value={form.tinh_trang_id}
+                  onChange={(e) => setForm((p) => ({ ...p, tinh_trang_id: e.target.value }))}
+                >
+                  <option value="">-- Chọn trạng thái --</option>
+                  {tinhTrangList.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.ten_tinh_trang}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <div>
+                <Label htmlFor="hoso-cong-ty">Công ty sở hữu</Label>
+                <Input
+                  id="hoso-cong-ty"
+                  name="cong_ty_so_huu"
+                  list="hoso-cong-ty-datalist"
+                  placeholder="Gõ tên công ty để tìm nhanh..."
+                  value={
+                    dsCongTy.find((ct: any) => String(ct.id) === String(form.cong_ty_so_huu_id))
+                      ?.ten_cong_ty || ''
+                  }
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    const matched = dsCongTy.find(
+                      (ct: any) => ct.ten_cong_ty.toLowerCase() === text.trim().toLowerCase(),
+                    );
+                    setForm((p) => ({ ...p, cong_ty_so_huu_id: matched ? String(matched.id) : '' }));
+                  }}
+                />
+                <datalist id="hoso-cong-ty-datalist">
+                  {dsCongTy.map((ct: any) => (
+                    <option key={ct.id} value={ct.ten_cong_ty} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
 
-        {hasSpecificSection && (
-          <>
-            <Divider plain>Thông tin đặc thù</Divider>
-            {renderLegacyFields()}
-            {currentCustomFields.length > 0 && (
-              <DynamicFieldsForm fields={currentCustomFields} showFileDivider={!hasLegacyForm} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="hoso-ngay-cb">Ngày công bố / cấp</Label>
+                <Input
+                  id="hoso-ngay-cb"
+                  name="ngay_cong_bo"
+                  type="date"
+                  value={form.ngay_cong_bo}
+                  onChange={(e) => setForm((p) => ({ ...p, ngay_cong_bo: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label htmlFor="hoso-ngay-hh">Ngày hết hạn</Label>
+                <Input
+                  id="hoso-ngay-hh"
+                  name="ngay_het_han"
+                  type="date"
+                  value={form.ngay_het_han}
+                  onChange={(e) => setForm((p) => ({ ...p, ngay_het_han: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+              <span className="text-xs font-medium text-slate-700">
+                Áp dụng quy định tạm thời duy trì hiệu lực
+              </span>
+              <Switch
+                checked={form.ap_dung_quy_dinh_tam_thoi}
+                onCheckedChange={(v) => setForm((p) => ({ ...p, ap_dung_quy_dinh_tam_thoi: v }))}
+              />
+            </div>
+
+            {form.ap_dung_quy_dinh_tam_thoi && (
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label>Căn cứ quy định</Label>
+                    <Input
+                      placeholder="VD: NĐ 07/2023, NQ 80/2023..."
+                      value={form.can_cu_quy_dinh}
+                      onChange={(e) => setForm((p) => ({ ...p, can_cu_quy_dinh: e.target.value }))}
+                    />
+                  </div>
+                  <div>
+                    <Label>Hạn hiệu lực theo quy định</Label>
+                    <Input
+                      type="date"
+                      value={form.ngay_het_han_quy_dinh}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, ngay_het_han_quy_dinh: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Label>Văn bản quy định đính kèm</Label>
+                  <UploadOrLinkInput
+                    value={form.tai_lieu_quy_dinh_url}
+                    onChange={(v) => setForm((p) => ({ ...p, tai_lieu_quy_dinh_url: v }))}
+                  />
+                </div>
+              </div>
             )}
-          </>
-        )}
-      </Form>
-    </Modal>
+
+            <div>
+              <Label>Hồ sơ lưu trữ (URL / File)</Label>
+              <UploadOrLinkInput
+                value={form.ho_so_luu_url}
+                onChange={(v) => setForm((p) => ({ ...p, ho_so_luu_url: v }))}
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="hoso-ghi-chu">Ghi chú</Label>
+              <Textarea
+                id="hoso-ghi-chu"
+                name="ghi_chu"
+                rows={2}
+                placeholder="Nhập ghi chú thêm nếu có..."
+                value={form.ghi_chu}
+                onChange={(e) => setForm((p) => ({ ...p, ghi_chu: e.target.value }))}
+              />
+            </div>
+
+            {hasSpecificSection && (
+              <div className="space-y-3 pt-2 border-t border-slate-100">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                  Thông tin đặc thù ({currentLoaiObj?.ten_loai})
+                </div>
+                {renderLegacyFields()}
+                {currentCustomFields.length > 0 && (
+                  <DynamicFieldsForm
+                    fields={currentCustomFields}
+                    value={thongTinRieng}
+                    onChange={updateRieng}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={onCancel}>Hủy</Button>
+            <Button type="submit" disabled={creating || updating}>
+              {(creating || updating) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {mode === 'create' ? 'Thêm mới' : 'Lưu thay đổi'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

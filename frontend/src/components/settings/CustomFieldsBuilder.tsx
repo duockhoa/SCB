@@ -1,10 +1,10 @@
 'use client';
 
-import { Form, Input, Select, Row, Col, Checkbox, Button, Space, Divider } from 'antd';
-import type { FormInstance } from 'antd';
-import { PlusOutlined, DeleteOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons';
+import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import type { CustomFieldConfig } from '@/types/ho-so.type';
 import { toFieldSnakeKey } from '@/utils/loai-ho-so';
+import { Button } from '@/components/ui/button';
+import { Input, Label, SelectField } from '@/components/ui/input';
 
 export const FIELD_TYPE_OPTIONS = [
   { value: 'text', label: 'Văn bản ngắn (Text)' },
@@ -15,10 +15,11 @@ export const FIELD_TYPE_OPTIONS = [
   { value: 'file', label: 'Tệp đính kèm / Link (File)' },
 ];
 
+export type EditableCustomField = CustomFieldConfig & { _manualKey?: boolean };
+
 interface Props {
-  form: FormInstance;
-  crudMode: 'create' | 'edit';
-  existingFields?: CustomFieldConfig[] | null;
+  value: EditableCustomField[];
+  onChange: (fields: EditableCustomField[]) => void;
   dividerTitle?: string;
   emptyText?: string;
   addButtonText?: string;
@@ -26,25 +27,26 @@ interface Props {
 }
 
 export function cleanCustomFieldsPayload(fields?: CustomFieldConfig[]): CustomFieldConfig[] {
-  return (fields || []).map((f) => ({
-    key: (f.key || '').trim(),
-    label: (f.label || '').trim(),
-    type: f.type || 'text',
-    required: Boolean(f.required),
-    placeholder: f.placeholder?.trim() || undefined,
-    colSpan: f.colSpan || (f.type === 'textarea' || f.type === 'file' ? 24 : 12),
-    ...(f.type === 'select'
-      ? { options: (f.options || []).map((o) => o.trim()).filter(Boolean) }
-      : {}),
-  }));
+  return (fields || [])
+    .filter((f) => (f.key || '').trim() && (f.label || '').trim())
+    .map((f) => ({
+      key: (f.key || '').trim(),
+      label: (f.label || '').trim(),
+      type: f.type || 'text',
+      required: Boolean(f.required),
+      placeholder: f.placeholder?.trim() || undefined,
+      colSpan: f.colSpan || (f.type === 'textarea' || f.type === 'file' ? 24 : 12),
+      ...(f.type === 'select'
+        ? { options: (f.options || []).map((o) => o.trim()).filter(Boolean) }
+        : {}),
+    }));
 }
 
 export default function CustomFieldsBuilder({
-  form,
-  crudMode,
-  existingFields,
+  value,
+  onChange,
   dividerTitle = 'Cấu hình trường thông tin đặc thù (tùy chỉnh)',
-  emptyText = 'Chưa có trường tùy chỉnh nào. Bấm "Thêm trường thông tin" bên dưới nếu cần nhập dữ liệu riêng.',
+  emptyText = 'Chưa có trường tùy chỉnh nào.',
   addButtonText = 'Thêm trường thông tin',
   allowFileType = true,
 }: Props) {
@@ -52,228 +54,165 @@ export default function CustomFieldsBuilder({
     ? FIELD_TYPE_OPTIONS
     : FIELD_TYPE_OPTIONS.filter((o) => o.value !== 'file');
 
+  const updateItem = (idx: number, patch: Partial<EditableCustomField>) => {
+    const next = [...value];
+    next[idx] = { ...next[idx], ...patch };
+    onChange(next);
+  };
+
+  const moveItem = (from: number, to: number) => {
+    if (to < 0 || to >= value.length) return;
+    const next = [...value];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    onChange(next);
+  };
+
+  const removeItem = (idx: number) => {
+    onChange(value.filter((_, i) => i !== idx));
+  };
+
+  const addItem = () => {
+    onChange([
+      ...value,
+      { key: '', label: '', type: 'text', required: false, colSpan: 12, options: [] },
+    ]);
+  };
+
   return (
-    <>
-      <Divider plain style={{ margin: '12px 0' }}>
+    <div className="space-y-3 pt-2">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-t border-slate-100 pt-3">
         {dividerTitle}
-      </Divider>
+      </div>
 
-      <Form.List name="cau_hinh_truong">
-        {(fields, { add, remove, move }) => (
-          <div className="space-y-3">
-            {fields.length === 0 ? (
-              <div className="p-4 text-center bg-gray-50 border border-dashed border-gray-300 rounded-lg text-xs text-gray-500">
-                {emptyText}
-              </div>
-            ) : (
-              fields.map((field, index) => (
-                <div
-                  key={field.key}
-                  className="p-3 bg-gray-50/80 border border-gray-200 rounded-lg relative"
-                >
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs font-bold text-blue-600">
-                      Trường #{index + 1}
-                    </span>
-                    <Space size="small">
-                      {index > 0 && (
-                        <Button
-                          size="small"
-                          type="text"
-                          icon={<ArrowUpOutlined />}
-                          onClick={() => move(index, index - 1)}
-                        />
-                      )}
-                      {index < fields.length - 1 && (
-                        <Button
-                          size="small"
-                          type="text"
-                          icon={<ArrowDownOutlined />}
-                          onClick={() => move(index, index + 1)}
-                        />
-                      )}
-                      <Button
-                        size="small"
-                        type="text"
-                        danger
-                        icon={<DeleteOutlined />}
-                        onClick={() => remove(field.name)}
-                      >
-                        Xóa
-                      </Button>
-                    </Space>
-                  </div>
-
-                  <Row gutter={12}>
-                    <Col xs={24} sm={8}>
-                      <Form.Item
-                        {...field}
-                        name={[field.name, 'label']}
-                        label="Tên trường hiển thị"
-                        rules={[{ required: true, message: 'Nhập tên trường' }]}
-                        className="!mb-2"
-                      >
-                        <Input
-                          placeholder="VD: Số công văn"
-                          onChange={(e) => {
-                            const currentKey = form.getFieldValue([
-                              'cau_hinh_truong',
-                              field.name,
-                              'key',
-                            ]);
-                            const wasAuto = form.getFieldValue([
-                              'cau_hinh_truong',
-                              field.name,
-                              '_manualKey',
-                            ]);
-                            if (!wasAuto && (!currentKey || crudMode === 'create' || !existingFields?.[field.name])) {
-                              form.setFieldValue(
-                                ['cau_hinh_truong', field.name, 'key'],
-                                toFieldSnakeKey(e.target.value),
-                              );
-                            }
-                          }}
-                        />
-                      </Form.Item>
-                    </Col>
-
-                    <Col xs={24} sm={8}>
-                      <Form.Item
-                        {...field}
-                        name={[field.name, 'key']}
-                        label="Mã trường (snake_case)"
-                        rules={[
-                          { required: true, message: 'Nhập mã trường' },
-                          {
-                            pattern: /^[a-z][a-z0-9_]*$/,
-                            message: 'Bắt đầu bằng chữ thường, gồm a-z, 0-9, _',
-                          },
-                        ]}
-                        className="!mb-2"
-                      >
-                        <Input
-                          placeholder="VD: so_cong_van"
-                          onChange={() => {
-                            form.setFieldValue(
-                              ['cau_hinh_truong', field.name, '_manualKey'],
-                              true,
-                            );
-                          }}
-                        />
-                      </Form.Item>
-                    </Col>
-
-                    <Col xs={24} sm={8}>
-                      <Form.Item
-                        {...field}
-                        name={[field.name, 'type']}
-                        label="Kiểu dữ liệu"
-                        rules={[{ required: true, message: 'Chọn kiểu' }]}
-                        className="!mb-2"
-                      >
-                        <Select options={typeOptions} />
-                      </Form.Item>
-                    </Col>
-
-                    <Col xs={24} sm={10}>
-                      <Form.Item
-                        {...field}
-                        name={[field.name, 'placeholder']}
-                        label="Gợi ý nhập (Placeholder)"
-                        className="!mb-2"
-                      >
-                        <Input placeholder="VD: Nhập số công văn..." />
-                      </Form.Item>
-                    </Col>
-
-                    <Col xs={12} sm={7}>
-                      <Form.Item
-                        {...field}
-                        name={[field.name, 'colSpan']}
-                        label="Độ rộng"
-                        className="!mb-2"
-                      >
-                        <Select>
-                          <Select.Option value={12}>Nửa hàng (1/2)</Select.Option>
-                          <Select.Option value={24}>Toàn hàng (1/1)</Select.Option>
-                        </Select>
-                      </Form.Item>
-                    </Col>
-
-                    <Col xs={12} sm={7} className="flex items-end pb-2">
-                      <Form.Item
-                        {...field}
-                        name={[field.name, 'required']}
-                        valuePropName="checked"
-                        className="!mb-0"
-                      >
-                        <Checkbox>Bắt buộc nhập</Checkbox>
-                      </Form.Item>
-                    </Col>
-
-                    <Form.Item
-                      noStyle
-                      shouldUpdate={(prev, curr) =>
-                        prev?.cau_hinh_truong?.[field.name]?.type !==
-                        curr?.cau_hinh_truong?.[field.name]?.type
-                      }
-                    >
-                      {({ getFieldValue }) => {
-                        const fieldType = getFieldValue([
-                          'cau_hinh_truong',
-                          field.name,
-                          'type',
-                        ]);
-                        if (fieldType !== 'select') return null;
-                        return (
-                          <Col span={24}>
-                            <Form.Item
-                              {...field}
-                              name={[field.name, 'options']}
-                              label="Các lựa chọn (Nhập từng mục rồi nhấn Enter)"
-                              rules={[
-                                {
-                                  required: true,
-                                  message: 'Vui lòng thêm ít nhất 1 lựa chọn',
-                                },
-                              ]}
-                              className="!mb-1"
-                            >
-                              <Select
-                                mode="tags"
-                                tokenSeparators={[',']}
-                                placeholder="VD: Lựa chọn A, Lựa chọn B..."
-                              />
-                            </Form.Item>
-                          </Col>
-                        );
-                      }}
-                    </Form.Item>
-                  </Row>
-                </div>
-              ))
-            )}
-
-            <Button
-              type="dashed"
-              block
-              icon={<PlusOutlined />}
-              onClick={() =>
-                add({
-                  key: '',
-                  label: '',
-                  type: 'text',
-                  required: false,
-                  colSpan: 12,
-                })
-              }
+      {value.length === 0 ? (
+        <div className="p-4 text-center bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs text-slate-400">
+          {emptyText}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {value.map((field, index) => (
+            <div
+              key={index}
+              className="p-3.5 bg-slate-50/70 border border-slate-200/80 rounded-xl space-y-2.5"
             >
-              {addButtonText}
-            </Button>
-          </div>
-        )}
-      </Form.List>
-    </>
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-semibold text-emerald-700">Trường #{index + 1}</span>
+                <div className="flex items-center gap-1">
+                  {index > 0 && (
+                    <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => moveItem(index, index - 1)}>
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  {index < value.length - 1 && (
+                    <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => moveItem(index, index + 1)}>
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="text-red-600 hover:bg-red-50 h-6"
+                    onClick={() => removeItem(index)}
+                  >
+                    <Trash2 className="h-3 w-3" /> Xóa
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <Label>Tên trường hiển thị *</Label>
+                  <Input
+                    placeholder="VD: Số công văn"
+                    value={field.label || ''}
+                    onChange={(e) => {
+                      const label = e.target.value;
+                      updateItem(index, {
+                        label,
+                        ...(!field._manualKey ? { key: toFieldSnakeKey(label) } : {}),
+                      });
+                    }}
+                  />
+                </div>
+                <div>
+                  <Label>Mã trường (snake_case) *</Label>
+                  <Input
+                    placeholder="VD: so_cong_van"
+                    value={field.key || ''}
+                    onChange={(e) =>
+                      updateItem(index, { key: e.target.value, _manualKey: true })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label>Kiểu dữ liệu</Label>
+                  <SelectField
+                    value={field.type || 'text'}
+                    onChange={(e) => updateItem(index, { type: e.target.value as any })}
+                  >
+                    {typeOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <Label>Gợi ý nhập (Placeholder)</Label>
+                  <Input
+                    placeholder="Tùy chọn..."
+                    value={field.placeholder || ''}
+                    onChange={(e) => updateItem(index, { placeholder: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Độ rộng</Label>
+                  <SelectField
+                    value={field.colSpan || 12}
+                    onChange={(e) => updateItem(index, { colSpan: Number(e.target.value) as any })}
+                  >
+                    <option value={12}>Nửa dòng (50%)</option>
+                    <option value={24}>Toàn dòng (100%)</option>
+                  </SelectField>
+                </div>
+                <label className="flex items-center gap-2 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!!field.required}
+                    onChange={(e) => updateItem(index, { required: e.target.checked })}
+                    className="h-4 w-4 accent-emerald-600"
+                  />
+                  Bắt buộc nhập
+                </label>
+              </div>
+
+              {field.type === 'select' && (
+                <div>
+                  <Label>Danh sách lựa chọn (ngăn cách bằng dấu phẩy)</Label>
+                  <Input
+                    placeholder="VD: Loại A, Loại B, Loại C"
+                    value={(field.options || []).join(', ')}
+                    onChange={(e) =>
+                      updateItem(index, {
+                        options: e.target.value.split(',').map((s) => s.trim()),
+                      })
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Button variant="outline" size="sm" onClick={addItem} className="w-full border-dashed">
+        <Plus className="h-3.5 w-3.5" />
+        {addButtonText}
+      </Button>
+    </div>
   );
 }
-

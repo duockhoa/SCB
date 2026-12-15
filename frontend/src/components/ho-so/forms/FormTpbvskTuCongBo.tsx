@@ -1,34 +1,31 @@
-import { Form, Input, Row, Col, Divider } from 'antd';
-import UploadOrLinkInput from '../../common/UploadOrLinkInput';
+'use client';
 
-export default function FormTpbvskTuCongBo() {
+import { Input, Label } from '@/components/ui/input';
+
+interface Props {
+  value: Record<string, any>;
+  onChange: (key: string, val: any) => void;
+}
+
+export default function FormTpbvskTuCongBo({ value, onChange }: Props) {
   return (
-    <>
-      <Row gutter={16}>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'co_so_dung_ten']} label="Cơ sở đứng tên">
-            <Input placeholder="Nhập tên cơ sở đứng tên" />
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name={['thong_tin_rieng', 'dang_san_pham']} label="Dạng sản phẩm">
-            <Input placeholder="Nhập dạng sản phẩm" />
-          </Form.Item>
-        </Col>
-      </Row>
-
-      {/* Tạm thời Form tự công bố không có URL đặc thù ở Database, nhưng để tương thích có thể mở rộng sau. Hiện tại dùng Hồ sơ lưu trữ chung */}
-      {/* Nếu DB có ban_tu_cong_bo_url thì sẽ mở comment đoạn này */}
-      {/*
-      <Divider  plain style={{ margin: '12px 0' }}>Link Tài Liệu Đặc Thù</Divider>
-      <Row gutter={16}>
-        <Col span={24}>
-          <Form.Item name={['thong_tin_rieng', 'ban_tu_cong_bo_url']} label="Bản tự công bố">
-            <UploadOrLinkInput />
-          </Form.Item>
-        </Col>
-      </Row>
-      */}
-    </>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div>
+        <Label>Cơ sở đứng tên</Label>
+        <Input
+          placeholder="Nhập tên cơ sở đứng tên"
+          value={value.co_so_dung_ten || ''}
+          onChange={(e) => onChange('co_so_dung_ten', e.target.value)}
+        />
+      </div>
+      <div>
+        <Label>Dạng sản phẩm</Label>
+        <Input
+          placeholder="Nhập dạng sản phẩm"
+          value={value.dang_san_pham || ''}
+          onChange={(e) => onChange('dang_san_pham', e.target.value)}
+        />
+      </div>
+    </div>
   );
 }

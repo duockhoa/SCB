@@ -52,7 +52,7 @@ export const useUpdateHoSo = () => {
 export const useDeleteHoSo = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => hoSoService.delete(id),
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => hoSoService.delete(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['HOSO_LIST'] });
       queryClient.invalidateQueries({ queryKey: ['HOSO_DASHBOARD'] });
@@ -118,7 +118,8 @@ export const useUpdateLichSuThayDoi = () => {
 export const useDeleteLichSuThayDoi = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, lichSuId }: { id: number; lichSuId: number }) => hoSoService.deleteLichSuThayDoi(id, lichSuId),
+    mutationFn: ({ id, lichSuId, reason }: { id: number; lichSuId: number; reason?: string }) =>
+      hoSoService.deleteLichSuThayDoi(id, lichSuId, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['HOSO_DETAIL'] });
     },
@@ -160,7 +161,8 @@ export const useReplaceTaiLieu = () => {
 export const useDeleteTaiLieu = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, taiLieuId }: { id: number; taiLieuId: number }) => hoSoService.deleteTaiLieu(id, taiLieuId),
+    mutationFn: ({ id, taiLieuId, reason }: { id: number; taiLieuId: number; reason: string }) =>
+      hoSoService.deleteTaiLieu(id, taiLieuId, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['HOSO_DETAIL'] });
     },

@@ -2,24 +2,43 @@
 
 import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useHoSoDetail } from '@/hooks/queries/useHoSo';
-import { Button, Spin, Tag, Tabs, Descriptions, Empty, Space, Breadcrumb, Card } from 'antd';
-import { ArrowLeftOutlined, EditOutlined, FileAddOutlined, ClockCircleOutlined, SwapOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { extractThongTinRieng, findFieldConfig, getFieldLabel, getLoaiHoSoAntdColor, isFileFieldKey } from '@/utils/loai-ho-so';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ChevronRight,
+  Clock,
+  FilePlus2,
+  Inbox,
+  Loader2,
+  Pencil,
+  ShieldCheck,
+} from 'lucide-react';
+import { useHoSoDetail } from '@/hooks/queries/useHoSo';
+import {
+  extractThongTinRieng,
+  findFieldConfig,
+  getFieldLabel,
+  getLoaiHoSoColorClass,
+  isFileFieldKey,
+} from '@/utils/loai-ho-so';
 import { usePermissions } from '@/hooks/usePermissions';
+import { openDocumentUrl } from '@/utils/file-viewer';
+
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import HoSoTaiLieuTab from '@/components/ho-so/HoSoTaiLieuTab';
 import HoSoTimelineTab from '@/components/ho-so/HoSoTimelineTab';
 import HoSoNhatKyTab from '@/components/ho-so/HoSoNhatKyTab';
-
 import HoSoFormModal from '@/components/ho-so/HoSoFormModal';
 import CapSoModal from '@/components/ho-so/CapSoModal';
 import GiaHanModal from '@/components/ho-so/GiaHanModal';
 import ThayTheModal from '@/components/ho-so/ThayTheModal';
 import ThayDoiModal from '@/components/ho-so/ThayDoiModal';
 import QuyDinhTamThoiModal from '@/components/ho-so/QuyDinhTamThoiModal';
-import { openDocumentUrl } from '@/utils/file-viewer';
 
 export default function HoSoDetailPage() {
   const params = useParams();
@@ -38,21 +57,30 @@ export default function HoSoDetailPage() {
   const [openQuyDinhModal, setOpenQuyDinhModal] = useState(false);
 
   if (isLoading) {
-    return <div style={{ textAlign: 'center', padding: '50px' }}><Spin size="large" /></div>;
+    return (
+      <div className="flex h-full items-center justify-center p-12 text-slate-500 gap-2">
+        <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+        <span className="text-sm">Đang tải hồ sơ...</span>
+      </div>
+    );
   }
 
   if (isError || !hoSoData) {
-    return <div style={{ padding: '50px' }}><Empty description="Không tìm thấy hồ sơ" /></div>;
+    return (
+      <div className="flex flex-col items-center justify-center p-16 text-slate-400">
+        <Inbox className="h-10 w-10 mb-2 text-slate-300" />
+        <span className="text-sm">Không tìm thấy hồ sơ</span>
+      </div>
+    );
   }
 
   const ttMa = hoSoData.tinh_trang?.ma_tinh_trang || '';
-
-  // Xác định thông tin đặc thù
   const thong_tin_rieng = extractThongTinRieng(hoSoData);
 
-  // Render động Tab Đặc thù dựa theo loại hồ sơ
   const renderThongTinDacThu = () => {
-    if (!thong_tin_rieng) return <Empty description="Không có thông tin đặc thù" />;
+    if (!thong_tin_rieng) {
+      return <div className="py-8 text-center text-sm text-slate-400">Không có thông tin đặc thù</div>;
+    }
 
     const items = Object.entries(thong_tin_rieng)
       .filter(
@@ -66,188 +94,281 @@ export default function HoSoDetailPage() {
       )
       .map(([k, v], idx) => {
         const fieldCfg = findFieldConfig(k, hoSoData.loai_ho_so);
-        let children: React.ReactNode = String(v);
+        let display: React.ReactNode = String(v);
         if (fieldCfg?.type === 'date' && dayjs(String(v)).isValid()) {
-          children = dayjs(String(v)).format('DD/MM/YYYY');
+          display = dayjs(String(v)).format('DD/MM/YYYY');
         }
         return {
           key: idx.toString(),
           label: getFieldLabel(k, hoSoData.loai_ho_so),
-          children,
+          value: display,
         };
       });
 
-    if (items.length === 0) return <Empty description="Không có thông tin đặc thù" />;
-    return <Descriptions bordered column={1} items={items} />;
+    if (items.length === 0) {
+      return <div className="py-8 text-center text-sm text-slate-400">Không có thông tin đặc thù</div>;
+    }
+
+    return (
+      <div className="divide-y divide-slate-100 text-sm">
+        {items.map((item) => (
+          <div key={item.key} className="grid grid-cols-12 gap-2 py-2.5">
+            <div className="col-span-12 sm:col-span-4 text-slate-500">{item.label}</div>
+            <div className="col-span-12 sm:col-span-8 font-medium text-slate-800 break-words">
+              {item.value}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
   };
 
-  const tabItems = [
-    {
-      key: '1',
-      label: 'Tổng quan',
-      children: (
-        <Card variant="borderless">
-          <Descriptions bordered column={{ xs: 1, sm: 1, md: 2 }} size="small">
-            <Descriptions.Item label="Mã hồ sơ">{hoSoData.ma_ho_so}</Descriptions.Item>
-            <Descriptions.Item label="Số công bố">{hoSoData.so_chinh || 'Chưa cấp'}</Descriptions.Item>
-            <Descriptions.Item label="Tên sản phẩm">{hoSoData.ten_san_pham}</Descriptions.Item>
-            <Descriptions.Item label="Loại hồ sơ">{hoSoData.loai_ho_so?.ten_loai}</Descriptions.Item>
-            <Descriptions.Item label="Công ty sở hữu">{hoSoData.cong_ty_so_huu?.ten_cong_ty || 'N/A'}</Descriptions.Item>
-            <Descriptions.Item label="Trạng thái">
-              <Tag color={hoSoData.tinh_trang?.mau_sac || 'default'}>{hoSoData.tinh_trang?.ten_tinh_trang || 'Mới'}</Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="Ngày công bố/cấp">
-              {hoSoData.ngay_cong_bo ? dayjs(hoSoData.ngay_cong_bo).format('DD/MM/YYYY') : 'N/A'}
-            </Descriptions.Item>
-            <Descriptions.Item label="Ngày hết hạn">
-              <div>
-                <span>{hoSoData.ngay_het_han ? dayjs(hoSoData.ngay_het_han).format('DD/MM/YYYY') : 'N/A'}</span>
-                {hoSoData.ap_dung_quy_dinh_tam_thoi && (
-                  <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' }}>
-                    <Tag 
-                      color="purple"
-                      style={{ whiteSpace: 'normal', wordBreak: 'break-word', height: 'auto', lineHeight: '1.5', padding: '4px 8px' }}
-                      title={hoSoData.ngay_het_han_quy_dinh ? `Hạn hiệu lực QĐ: ${dayjs(hoSoData.ngay_het_han_quy_dinh).format('DD/MM/YYYY')}` : undefined}
-                    >
-                      {hoSoData.can_cu_quy_dinh || 'Áp dụng quy định tạm thời'}
-                    </Tag>
-                    {hoSoData.tai_lieu_quy_dinh_url && (
-                      <button 
-                        type="button"
-                        onClick={() => openDocumentUrl(hoSoData.tai_lieu_quy_dinh_url)} 
-                        style={{ fontSize: '12px', color: '#1890ff', marginLeft: '4px', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-                      >
-                        [Xem văn bản]
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </Descriptions.Item>
-            <Descriptions.Item label="Ngày nhắc hạn" span={{ xs: 1, md: 2 }}>
-              {hoSoData.ngay_nhac_han ? dayjs(hoSoData.ngay_nhac_han).format('DD/MM/YYYY') : 'N/A'}
-            </Descriptions.Item>
-            <Descriptions.Item label="Ghi chú" span={{ xs: 1, md: 2 }}>{hoSoData.ghi_chu}</Descriptions.Item>
-          </Descriptions>
-        </Card>
-      ),
-    },
-    {
-      key: '2',
-      label: 'Thông tin đặc thù',
-      children: (
-        <Card variant="borderless">
-          {renderThongTinDacThu()}
-        </Card>
-      ),
-    },
-    {
-      key: '3',
-      label: 'Tài liệu đính kèm',
-      children: (
-        <Card variant="borderless">
-          <HoSoTaiLieuTab hoSo={hoSoData} thongTinRieng={thong_tin_rieng} />
-        </Card>
-      ),
-    },
-    {
-      key: '4',
-      label: 'Timeline vòng đời',
-      children: (
-        <Card variant="borderless">
-          <HoSoTimelineTab lichSuData={hoSoData.lich_su_thay_doi} />
-        </Card>
-      ),
-    },
-    {
-      key: '5',
-      label: 'Nhật ký thao tác',
-      children: (
-        <Card variant="borderless">
-          <HoSoNhatKyTab nhatKyData={hoSoData.nhat_ky} />
-        </Card>
-      ),
-    },
-  ];
-
   return (
-    <div className="h-full overflow-y-auto bg-[#f0f2f5] p-3 sm:p-4 lg:p-6">
-      <Breadcrumb
-        className="mb-3 sm:mb-4"
-        items={[
-          { title: <a onClick={() => router.push('/ho-so')}>Danh sách hồ sơ</a> },
-          { title: hoSoData.ma_ho_so },
-        ]}
-      />
+    <div className="h-full overflow-y-auto bg-slate-50/70 p-4 sm:p-6 space-y-5">
+      <nav className="flex items-center gap-1.5 text-xs text-slate-500">
+        <button
+          type="button"
+          onClick={() => router.push('/ho-so')}
+          className="hover:text-emerald-700 cursor-pointer"
+        >
+          Danh sách hồ sơ
+        </button>
+        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+        <span className="font-mono font-medium text-slate-800">{hoSoData.ma_ho_so}</span>
+      </nav>
 
-      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4 bg-white p-4 sm:p-6 rounded-lg mb-4 sm:mb-6 shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-start gap-4 rounded-xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-4 mb-2">
-            <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => router.push('/ho-so')} />
-            <h1 className="m-0 text-lg sm:text-2xl font-bold break-words">{hoSoData.ten_san_pham}</h1>
-            <Tag color={hoSoData.tinh_trang?.mau_sac || 'default'} className="text-xs sm:text-sm px-2 py-0.5">
-              {hoSoData.tinh_trang?.ten_tinh_trang || 'Khởi tạo'}
-            </Tag>
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => router.push('/ho-so')}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 break-words">
+              {hoSoData.ten_san_pham}
+            </h1>
+            <Badge variant="outline">{hoSoData.tinh_trang?.ten_tinh_trang || 'Khởi tạo'}</Badge>
           </div>
-          <div className="text-gray-600 ml-0 sm:ml-11 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm">
-            <span>Mã HS: <strong>{hoSoData.ma_ho_so}</strong></span>
-            <span className="hidden sm:inline">|</span>
-            <span>Số công bố: <strong>{hoSoData.so_chinh || 'Chưa có'}</strong></span>
-            <span className="hidden sm:inline">|</span>
-            <span>Loại SP: <Tag color={getLoaiHoSoAntdColor(hoSoData.loai_ho_so?.ma_loai, hoSoData.loai_ho_so?.mau_sac)} className="ml-1">{hoSoData.loai_ho_so?.ten_loai || 'N/A'}</Tag></span>
+          <div className="text-slate-600 ml-0 sm:ml-11 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm">
+            <span>
+              Mã HS: <strong className="font-mono text-slate-900">{hoSoData.ma_ho_so}</strong>
+            </span>
+            <span className="hidden sm:inline text-slate-300">|</span>
+            <span>
+              Số công bố: <strong className="text-slate-900">{hoSoData.so_chinh || 'Chưa có'}</strong>
+            </span>
+            <span className="hidden sm:inline text-slate-300">|</span>
+            <span className="inline-flex items-center gap-1.5">
+              Loại SP:
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${getLoaiHoSoColorClass(
+                  hoSoData.loai_ho_so?.ma_loai,
+                  hoSoData.loai_ho_so?.mau_sac,
+                )}`}
+              >
+                {hoSoData.loai_ho_so?.ten_loai || 'N/A'}
+              </span>
+            </span>
           </div>
         </div>
 
-        <Space wrap size="small">
+        <div className="flex flex-wrap gap-2">
           {canUpdate && (
-            <Button icon={<EditOutlined />} onClick={() => setOpenEditModal(true)}>Sửa hồ sơ</Button>
+            <Button variant="outline" size="sm" onClick={() => setOpenEditModal(true)}>
+              <Pencil className="h-3.5 w-3.5" />
+              Sửa hồ sơ
+            </Button>
           )}
-          
           {(ttMa === 'DANG_XU_LY' || !ttMa) && (canCapSo || canUpdate) && (
-            <Button type="primary" icon={<FileAddOutlined />} onClick={() => setOpenCapSoModal(true)}>Cấp số</Button>
+            <Button size="sm" onClick={() => setOpenCapSoModal(true)}>
+              <FilePlus2 className="h-3.5 w-3.5" />
+              Cấp số
+            </Button>
           )}
-
           {(ttMa === 'CON_HIEU_LUC' || ttMa === 'SAP_HET_HAN') && (
             <>
               {(canGiaHan || canUpdate) && (
-                <Button type="primary" style={{ background: '#722ed1' }} icon={<ClockCircleOutlined />} onClick={() => setOpenGiaHanModal(true)}>Gia hạn</Button>
+                <Button
+                  size="sm"
+                  className="bg-violet-600 hover:bg-violet-700"
+                  onClick={() => setOpenGiaHanModal(true)}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Gia hạn
+                </Button>
               )}
               {(canThayThe || canUpdate) && (
-                <Button type="primary" style={{ background: '#fa8c16' }} icon={<SwapOutlined />} onClick={() => setOpenThayTheModal(true)}>Thay thế</Button>
+                <Button
+                  size="sm"
+                  className="bg-amber-600 hover:bg-amber-700"
+                  onClick={() => setOpenThayTheModal(true)}
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  Thay thế
+                </Button>
               )}
             </>
           )}
-          
           {canUpdate && (
-            <Button 
-              style={{ borderColor: '#722ed1', color: '#722ed1' }} 
-              icon={<SafetyCertificateOutlined />} 
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-violet-300 text-violet-700 hover:bg-violet-50"
               onClick={() => setOpenQuyDinhModal(true)}
             >
+              <ShieldCheck className="h-3.5 w-3.5" />
               QĐ Tạm Thời
             </Button>
           )}
-          
           {canThayDoiCreate && (
-            <Button icon={<FileAddOutlined />} onClick={() => setOpenThayDoiModal(true)}>Thêm thay đổi</Button>
+            <Button variant="outline" size="sm" onClick={() => setOpenThayDoiModal(true)}>
+              <FilePlus2 className="h-3.5 w-3.5" />
+              Thêm thay đổi
+            </Button>
           )}
-        </Space>
+        </div>
       </div>
 
-      <Tabs 
-        defaultActiveKey="1" 
-        items={tabItems} 
-        className="bg-white px-3 sm:px-6 pb-4 sm:pb-6 rounded-lg shadow-xs"
-      />
+      <Tabs defaultValue="tong-quan" className="w-full">
+        <TabsList>
+          <TabsTrigger value="tong-quan">Tổng quan</TabsTrigger>
+          <TabsTrigger value="dac-thu">Thông tin đặc thù</TabsTrigger>
+          <TabsTrigger value="tai-lieu">Tài liệu đính kèm</TabsTrigger>
+          <TabsTrigger value="timeline">Timeline vòng đời</TabsTrigger>
+          <TabsTrigger value="nhat-ky">Nhật ký thao tác</TabsTrigger>
+        </TabsList>
 
-      {/* Modals tái sử dụng */}
+        <TabsContent value="tong-quan">
+          <Card>
+            <CardContent className="pt-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div>
+                <div className="text-xs text-slate-500">Mã hồ sơ</div>
+                <div className="font-mono font-medium text-slate-900 mt-0.5">{hoSoData.ma_ho_so}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Số công bố</div>
+                <div className="font-medium text-slate-900 mt-0.5">
+                  {hoSoData.so_chinh || 'Chưa cấp'}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Tên sản phẩm</div>
+                <div className="font-medium text-slate-900 mt-0.5">{hoSoData.ten_san_pham}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Loại hồ sơ</div>
+                <div className="text-slate-800 mt-0.5">{hoSoData.loai_ho_so?.ten_loai}</div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Công ty sở hữu</div>
+                <div className="text-slate-800 mt-0.5">
+                  {hoSoData.cong_ty_so_huu?.ten_cong_ty || 'N/A'}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Trạng thái</div>
+                <div className="mt-0.5">
+                  <Badge variant="outline">{hoSoData.tinh_trang?.ten_tinh_trang || 'Mới'}</Badge>
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Ngày công bố/cấp</div>
+                <div className="text-slate-800 mt-0.5">
+                  {hoSoData.ngay_cong_bo ? dayjs(hoSoData.ngay_cong_bo).format('DD/MM/YYYY') : 'N/A'}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Ngày hết hạn</div>
+                <div className="text-slate-800 mt-0.5">
+                  <div>
+                    {hoSoData.ngay_het_han
+                      ? dayjs(hoSoData.ngay_het_han).format('DD/MM/YYYY')
+                      : 'N/A'}
+                  </div>
+                  {hoSoData.ap_dung_quy_dinh_tam_thoi && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="inline-block rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700"
+                        title={
+                          hoSoData.ngay_het_han_quy_dinh
+                            ? `Hạn hiệu lực QĐ: ${dayjs(hoSoData.ngay_het_han_quy_dinh).format('DD/MM/YYYY')}`
+                            : undefined
+                        }
+                      >
+                        {hoSoData.can_cu_quy_dinh || 'Áp dụng quy định tạm thời'}
+                      </span>
+                      {hoSoData.tai_lieu_quy_dinh_url && (
+                        <button
+                          type="button"
+                          onClick={() => openDocumentUrl(hoSoData.tai_lieu_quy_dinh_url)}
+                          className="text-xs text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          [Xem văn bản]
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Ngày nhắc hạn</div>
+                <div className="text-slate-800 mt-0.5">
+                  {hoSoData.ngay_nhac_han
+                    ? dayjs(hoSoData.ngay_nhac_han).format('DD/MM/YYYY')
+                    : 'N/A'}
+                </div>
+              </div>
+              <div className="md:col-span-2">
+                <div className="text-xs text-slate-500">Ghi chú</div>
+                <div className="text-slate-800 mt-0.5">{hoSoData.ghi_chu || '-'}</div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="dac-thu">
+          <Card>
+            <CardContent className="pt-5">{renderThongTinDacThu()}</CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="tai-lieu">
+          <Card>
+            <CardContent className="pt-5">
+              <HoSoTaiLieuTab hoSo={hoSoData} thongTinRieng={thong_tin_rieng} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="timeline">
+          <Card>
+            <CardContent className="pt-5">
+              <HoSoTimelineTab lichSuData={hoSoData.lich_su_thay_doi} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="nhat-ky">
+          <Card>
+            <CardContent className="pt-5">
+              <HoSoNhatKyTab nhatKyData={hoSoData.nhat_ky} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Modals */}
       <HoSoFormModal
         mode="edit"
         open={openEditModal}
         initialData={hoSoData}
         onCancel={() => {
           setOpenEditModal(false);
-          refetch(); // Reload data after edit
+          refetch();
         }}
       />
       <CapSoModal

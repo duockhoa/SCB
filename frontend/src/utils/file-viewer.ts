@@ -1,5 +1,5 @@
 import { axiosInstance } from '@/services/api';
-import { message } from 'antd';
+import { toast } from 'sonner';
 
 export async function openDocumentUrl(url?: string | null) {
   if (!url) return;
@@ -20,7 +20,7 @@ export async function openDocumentUrl(url?: string | null) {
       window.open(blobUrl, '_blank');
     } catch (error) {
       console.error(error);
-      message.error('Không thể mở tài liệu hoặc file không tồn tại');
+      toast.error('Không thể mở tài liệu hoặc file không tồn tại');
     }
   } else {
     window.open(finalUrl, '_blank');

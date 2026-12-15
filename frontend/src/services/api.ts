@@ -16,10 +16,11 @@ export const authAxiosInstance = axios.create({
   timeout: 12000,
 });
 
-const cookieOptions = {
-  domain: domain,
+const isLocalDomain = !domain || domain === 'localhost';
+const cookieOptions: Cookies.CookieAttributes = {
+  ...(isLocalDomain ? {} : { domain }),
   secure: typeof window !== 'undefined' && window.location.protocol === 'https:',
-  sameSite: 'lax' as const,
+  sameSite: 'lax',
   path: '/',
   expires: 70, // 70 days
 };
@@ -31,9 +32,10 @@ function redirectToLogin() {
   if (isRedirectingToLogin || typeof window === 'undefined') return;
 
   isRedirectingToLogin = true;
-  Cookies.remove('accessToken', { domain, path: '/' });
-  Cookies.remove('refreshToken', { domain, path: '/' });
-  Cookies.remove('id', { domain, path: '/' });
+  const removeOpts = isLocalDomain ? { path: '/' } : { domain, path: '/' };
+  Cookies.remove('accessToken', removeOpts);
+  Cookies.remove('refreshToken', removeOpts);
+  Cookies.remove('id', removeOpts);
   window.location.href = `${frontendRootUrl}/login`;
 }
 
