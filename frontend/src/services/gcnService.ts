@@ -59,6 +59,8 @@ export interface GiayChungNhan {
   co_quan_id?: number | null;
   ten_gcn: string;
   so_gcn?: string | null;
+  ma_so_gcn?: string | null;
+  pham_vi_gcn?: string | null;
   lan_cap?: string | null;
   ngay_cap?: string | null;
   ngay_het_han?: string | null;

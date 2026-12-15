@@ -100,6 +100,9 @@ export default function GcnAlertTable({ data, onViewDetail }: Props) {
                     {r.so_gcn && (
                       <span className="text-[11px] font-mono text-slate-500">Số: {r.so_gcn}</span>
                     )}
+                    {r.ma_so_gcn && (
+                      <span className="text-[11px] font-mono text-slate-500">Mã số: {r.ma_so_gcn}</span>
+                    )}
                     {r.file_gcn_url && (
                       <button
                         type="button"

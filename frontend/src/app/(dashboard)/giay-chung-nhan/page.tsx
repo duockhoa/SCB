@@ -467,7 +467,7 @@ function GiayChungNhanContent() {
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
                   aria-label="Tìm kiếm giấy chứng nhận"
-                  placeholder="Tìm tên GCN, số GCN, bộ phận, ghi chú..."
+                  placeholder="Tìm tên GCN, số GCN, mã số GCN, phạm vi, bộ phận..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="pl-9"
@@ -596,6 +596,9 @@ function GiayChungNhanContent() {
                             )}
                             {r.so_gcn && (
                               <span className="text-[11px] font-mono text-slate-500">Số: {r.so_gcn}</span>
+                            )}
+                            {r.ma_so_gcn && (
+                              <span className="text-[11px] font-mono text-slate-500">Mã số: {r.ma_so_gcn}</span>
                             )}
                             {r.bo_phan_phu_trach && (
                               <Badge variant="purple" className="text-[10px] py-0">

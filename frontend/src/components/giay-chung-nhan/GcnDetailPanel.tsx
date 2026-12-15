@@ -348,6 +348,7 @@ export default function GcnDetailPanel({ gcnId, onClose, onEdit, onDeleted, onCh
                   <Building2 className="h-3.5 w-3.5" />
                   <span>{data.co_so?.ten_co_so}</span>
                   {data.so_gcn && <span className="text-slate-400 font-mono">• Số: {data.so_gcn}</span>}
+                  {data.ma_so_gcn && <span className="text-slate-400 font-mono">• Mã số: {data.ma_so_gcn}</span>}
                 </div>
               </div>
 
@@ -412,8 +413,14 @@ export default function GcnDetailPanel({ gcnId, onClose, onEdit, onDeleted, onCh
                 </div>
               </div>
               <div>
-                <div className="text-xs text-slate-400">Bộ phận phụ trách</div>
-                <div className="font-medium text-slate-800 mt-0.5">{data.bo_phan_phu_trach || '—'}</div>
+                <div className="text-xs text-slate-400">Mã số GCN</div>
+                <div className="font-medium text-slate-800 font-mono mt-0.5">{data.ma_so_gcn || '—'}</div>
+              </div>
+              <div className="sm:col-span-2">
+                <div className="text-xs text-slate-400">Phạm vi GCN</div>
+                <div className="text-slate-800 whitespace-pre-line mt-0.5 leading-relaxed">
+                  {data.pham_vi_gcn || '—'}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-slate-400">Hiệu lực</div>
@@ -425,6 +432,10 @@ export default function GcnDetailPanel({ gcnId, onClose, onEdit, onDeleted, onCh
                     : `${fmtDate(data.ngay_cap)} — ${fmtDate(data.ngay_het_han)}`}
                 </div>
                 {cd && <div className={cn('text-xs tabular-nums mt-0.5', cd.cls)}>{cd.text}</div>}
+              </div>
+              <div>
+                <div className="text-xs text-slate-400">Bộ phận phụ trách</div>
+                <div className="font-medium text-slate-800 mt-0.5">{data.bo_phan_phu_trach || '—'}</div>
               </div>
               <div>
                 <div className="text-xs text-slate-400">Đánh giá duy trì / giám sát</div>
@@ -443,7 +454,7 @@ export default function GcnDetailPanel({ gcnId, onClose, onEdit, onDeleted, onCh
                   {fmtDate(data.han_nop_bao_cao)}
                 </div>
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <div className="text-xs text-slate-400">Ghi chú</div>
                 <div className="text-slate-700 whitespace-pre-line mt-0.5">{data.ghi_chu || '—'}</div>
               </div>

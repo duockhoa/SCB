@@ -136,6 +136,8 @@ export class GiayChungNhanService {
       where.OR = [
         { ten_gcn: { contains: kw } },
         { so_gcn: { contains: kw } },
+        { ma_so_gcn: { contains: kw } },
+        { pham_vi_gcn: { contains: kw } },
         { ghi_chu: { contains: kw } },
         { bo_phan_phu_trach: { contains: kw } },
         { co_so: { ten_co_so: { contains: kw } } },
@@ -288,6 +290,8 @@ export class GiayChungNhanService {
           co_quan_id: resolvedCoQuanId ?? null,
           ten_gcn: dto.ten_gcn.trim(),
           so_gcn: dto.so_gcn?.trim() || null,
+          ma_so_gcn: dto.ma_so_gcn?.trim() || null,
+          pham_vi_gcn: dto.pham_vi_gcn?.trim() || null,
           lan_cap: dto.lan_cap?.trim() || null,
           ngay_cap: ngayCap,
           ngay_het_han: ngayHetHan,
@@ -323,6 +327,8 @@ export class GiayChungNhanService {
         newValue: {
           ten_gcn: created.ten_gcn,
           so_gcn: created.so_gcn,
+          ma_so_gcn: created.ma_so_gcn,
+          pham_vi_gcn: created.pham_vi_gcn,
           co_so: created.co_so?.ten_co_so,
           loai_gcn: created.loai_gcn?.ten_loai,
           ngay_cap: created.ngay_cap,
@@ -376,6 +382,8 @@ export class GiayChungNhanService {
           co_quan_id: resolvedCoQuanId !== undefined ? resolvedCoQuanId : undefined,
           ten_gcn: dto.ten_gcn !== undefined ? dto.ten_gcn.trim() : undefined,
           so_gcn: dto.so_gcn !== undefined ? (dto.so_gcn?.trim() || null) : undefined,
+          ma_so_gcn: dto.ma_so_gcn !== undefined ? (dto.ma_so_gcn?.trim() || null) : undefined,
+          pham_vi_gcn: dto.pham_vi_gcn !== undefined ? (dto.pham_vi_gcn?.trim() || null) : undefined,
           lan_cap: dto.lan_cap !== undefined ? (dto.lan_cap?.trim() || null) : undefined,
           ngay_cap: ngayCap,
           ngay_het_han: ngayHetHan,
@@ -839,6 +847,8 @@ export class GiayChungNhanService {
       'Loại GCN': item.loai_gcn?.ten_loai || '',
       'Tên Giấy chứng nhận': item.ten_gcn,
       'Số GCN': item.so_gcn || '',
+      'Mã số GCN': item.ma_so_gcn || '',
+      'Phạm vi GCN': item.pham_vi_gcn || '',
       'Lần cấp': item.lan_cap || '',
       'Hiệu lực': item.vo_thoi_han
         ? (item.ngay_cap ? `${formatDateVN(item.ngay_cap)} - ∞` : 'Vô thời hạn')
@@ -870,9 +880,9 @@ export class GiayChungNhanService {
     const ws1 = XLSX.utils.json_to_sheet(rows);
     ws1['!cols'] = [
       { wch: 6 }, { wch: 28 }, { wch: 24 }, { wch: 38 }, { wch: 16 },
-      { wch: 16 }, { wch: 24 }, { wch: 15 }, { wch: 26 }, { wch: 26 },
-      { wch: 24 }, { wch: 8 }, { wch: 16 }, { wch: 40 }, { wch: 24 },
-      { wch: 16 }, { wch: 30 },
+      { wch: 18 }, { wch: 34 }, { wch: 16 }, { wch: 24 }, { wch: 15 },
+      { wch: 26 }, { wch: 26 }, { wch: 24 }, { wch: 8 }, { wch: 16 },
+      { wch: 40 }, { wch: 24 }, { wch: 16 }, { wch: 30 },
     ];
     XLSX.utils.book_append_sheet(wb, ws1, 'Tổng Dược Khoa');
 

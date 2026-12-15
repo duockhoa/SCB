@@ -531,7 +531,9 @@ model giay_chung_nhan {
   co_quan_id              Int?
   ten_gcn                 String                @db.VarChar(500)
   so_gcn                  String?               @db.VarChar(200)
+  ma_so_gcn               String?               @db.VarChar(200)
   lan_cap                 String?               @db.VarChar(100)
+  pham_vi_gcn             String?               @db.Text
 
   ngay_cap                DateTime?             @db.Date
   ngay_het_han            DateTime?             @db.Date

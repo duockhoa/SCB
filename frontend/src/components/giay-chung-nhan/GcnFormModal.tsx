@@ -30,7 +30,7 @@ interface Props {
   editing: GiayChungNhan | null;
   coSoList: DmCoSo[];
   loaiList: DmLoaiGcn[];
-  coQuanList: CoQuanLienHe[];
+  coQuanList?: CoQuanLienHe[];
   onClose: () => void;
   onSaved: () => void;
 }
@@ -41,6 +41,8 @@ interface FormState {
   co_quan_ten: string;
   ten_gcn: string;
   so_gcn: string;
+  ma_so_gcn: string;
+  pham_vi_gcn: string;
   lan_cap: string;
   ngay_cap: string;
   ngay_het_han: string;
@@ -67,6 +69,8 @@ const EMPTY_FORM: FormState = {
   co_quan_ten: '',
   ten_gcn: '',
   so_gcn: '',
+  ma_so_gcn: '',
+  pham_vi_gcn: '',
   lan_cap: '',
   ngay_cap: '',
   ngay_het_han: '',
@@ -94,7 +98,6 @@ export default function GcnFormModal({
   editing,
   coSoList,
   loaiList,
-  coQuanList,
   onClose,
   onSaved,
 }: Props) {
@@ -114,6 +117,8 @@ export default function GcnFormModal({
         co_quan_ten: editing.co_quan?.ten_co_quan || '',
         ten_gcn: editing.ten_gcn || '',
         so_gcn: editing.so_gcn || '',
+        ma_so_gcn: editing.ma_so_gcn || '',
+        pham_vi_gcn: editing.pham_vi_gcn || '',
         lan_cap: editing.lan_cap || '',
         ngay_cap: toIsoInput(editing.ngay_cap),
         ngay_het_han: toIsoInput(editing.ngay_het_han),
@@ -185,6 +190,8 @@ export default function GcnFormModal({
         co_quan_ten: form.co_quan_ten.trim(),
         ten_gcn: form.ten_gcn.trim(),
         so_gcn: form.so_gcn.trim() || null,
+        ma_so_gcn: form.ma_so_gcn.trim() || null,
+        pham_vi_gcn: form.pham_vi_gcn.trim() || null,
         lan_cap: form.lan_cap.trim() || null,
         ngay_cap: form.ngay_cap || null,
         ngay_het_han: form.vo_thoi_han ? null : form.ngay_het_han || null,
@@ -353,17 +360,18 @@ export default function GcnFormModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                <div className="md:col-span-6">
-                  <Label>Tên Giấy chứng nhận *</Label>
-                  <Input
-                    required
-                    placeholder="VD: GMP Thuốc hóa dược, ISO 13485:2016..."
-                    value={form.ten_gcn}
-                    onChange={(e) => setField('ten_gcn', e.target.value)}
-                  />
-                </div>
-                <div className="md:col-span-3">
+              <div>
+                <Label>Tên Giấy chứng nhận *</Label>
+                <Input
+                  required
+                  placeholder="VD: GMP Thuốc hóa dược, ISO 13485:2016..."
+                  value={form.ten_gcn}
+                  onChange={(e) => setField('ten_gcn', e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
                   <Label>Số GCN</Label>
                   <Input
                     placeholder="VD: 116, YT 764"
@@ -371,7 +379,15 @@ export default function GcnFormModal({
                     onChange={(e) => setField('so_gcn', e.target.value)}
                   />
                 </div>
-                <div className="md:col-span-3">
+                <div>
+                  <Label>Mã số GCN</Label>
+                  <Input
+                    placeholder="VD: 0101234567, BN-GMP-01"
+                    value={form.ma_so_gcn}
+                    onChange={(e) => setField('ma_so_gcn', e.target.value)}
+                  />
+                </div>
+                <div>
                   <Label>Lần cấp</Label>
                   <Input
                     placeholder="VD: Lần 3"
@@ -379,6 +395,16 @@ export default function GcnFormModal({
                     onChange={(e) => setField('lan_cap', e.target.value)}
                   />
                 </div>
+              </div>
+
+              <div>
+                <Label>Phạm vi GCN</Label>
+                <Textarea
+                  rows={2}
+                  placeholder="VD: Sản xuất thuốc hóa dược, kinh doanh bán buôn thuốc..."
+                  value={form.pham_vi_gcn}
+                  onChange={(e) => setField('pham_vi_gcn', e.target.value)}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -493,16 +519,11 @@ export default function GcnFormModal({
                 <div>
                   <Label>Cơ quan / Tổ chức liên hệ</Label>
                   <Input
-                    list="gcn-co-quan-suggestions"
+                    autoComplete="off"
                     placeholder="Nhập tên Sở Y tế, Viện ISSQ, VQA..."
                     value={form.co_quan_ten}
                     onChange={(e) => setField('co_quan_ten', e.target.value)}
                   />
-                  <datalist id="gcn-co-quan-suggestions">
-                    {coQuanList.map((cq) => (
-                      <option key={cq.id} value={cq.ten_co_quan} />
-                    ))}
-                  </datalist>
                 </div>
                 <div>
                   <Label>Bộ phận phụ trách</Label>
