@@ -24,6 +24,8 @@ export default function AppSidebar() {
   const router = useRouter();
   const pathname = usePathname();
   const {
+    canView,
+    canCongTyView,
     canConfigEmail,
     canViewSystemLogs,
     canViewDanhMuc,
@@ -37,9 +39,9 @@ export default function AppSidebar() {
 
   const navItems: NavItem[] = [
     { key: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { key: '/ho-so', label: 'Hồ Sơ Công Bố', icon: FileText },
+    ...(canView ? [{ key: '/ho-so', label: 'Hồ Sơ Công Bố', icon: FileText }] : []),
     ...(canGcnView ? [{ key: '/giay-chung-nhan', label: 'Giấy chứng nhận', icon: ShieldCheck }] : []),
-    { key: '/cong-ty', label: 'Quản lý Công ty', icon: Building2 },
+    ...(canCongTyView ? [{ key: '/cong-ty', label: 'Quản lý Công ty', icon: Building2 }] : []),
   ];
 
   const canAccessSettings =

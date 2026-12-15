@@ -52,15 +52,23 @@ const GCN_CATEGORY_META: Record<
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { canGcnView } = usePermissions();
+  const { canView, canGcnView } = usePermissions();
 
   // Chế độ tổng quan: 'ho-so' | 'gcn'
   const [moduleMode, setModuleMode] = useState<'ho-so' | 'gcn'>('ho-so');
 
+  useEffect(() => {
+    if (!canView && canGcnView) {
+      setModuleMode('gcn');
+    } else if (canView && !canGcnView) {
+      setModuleMode('ho-so');
+    }
+  }, [canView, canGcnView]);
+
   // State cho Hồ sơ Công bố
   const [activeCategory, setActiveCategory] = useState<string>('SAP_HET_HAN');
   const [page, setPage] = useState(1);
-  const { data: result, isLoading } = useDashboard(activeCategory, page);
+  const { data: result, isLoading } = useDashboard(activeCategory, page, canView);
   const dashboard = result?.data;
 
   // State cho Giấy chứng nhận
@@ -301,7 +309,7 @@ export default function DashboardPage() {
             Tổng quan Hệ thống
           </h1>
 
-          {canGcnView && (
+          {canView && canGcnView && (
             <div className="inline-flex items-center rounded-lg bg-slate-200/70 p-1">
               <button
                 type="button"

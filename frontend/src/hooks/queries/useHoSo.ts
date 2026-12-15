@@ -13,10 +13,11 @@ export const useHoSoList = (filters?: any) => {
   });
 };
 
-export const useDashboard = (category: string, page: number) => useQuery({
+export const useDashboard = (category: string, page: number, enabled = true) => useQuery({
   queryKey: ['HOSO_DASHBOARD', category, page],
   queryFn: () => hoSoService.getDashboard({ category, page, limit: 20 }),
   refetchInterval: 5 * 60 * 1000,
+  enabled,
 });
 
 export const useHoSoDetail = (id: number) => {

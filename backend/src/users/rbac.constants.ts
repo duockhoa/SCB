@@ -19,7 +19,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { code: 'HOSO_VIEW', name: 'Xem danh sách & chi tiết', description: 'Tra cứu danh sách và xem đầy đủ thông tin hồ sơ' },
       { code: 'HOSO_CREATE', name: 'Tạo mới hồ sơ', description: 'Tạo hồ sơ thuốc, mỹ phẩm, TBYT, TPBVSK, CFS' },
       { code: 'HOSO_UPDATE', name: 'Cập nhật hồ sơ', description: 'Chỉnh sửa thông tin chung và dữ liệu đặc thù của hồ sơ' },
-      { code: 'HOSO_DELETE', name: 'Xóa hồ sơ', description: 'Xóa hoàn toàn hồ sơ khỏi hệ thống', isDangerous: true },
+      { code: 'HOSO_DELETE', name: 'Xóa hồ sơ', description: 'Xóa mềm hồ sơ (lưu vết Audit Trail GxP, có thể khôi phục)', isDangerous: true },
       { code: 'HOSO_CAP_SO', name: 'Cấp số công bố', description: 'Ghi nhận số công bố / số đăng ký chính thức' },
       { code: 'HOSO_GIA_HAN', name: 'Gia hạn hồ sơ', description: 'Cập nhật gia hạn hạn dùng và thời hạn hiệu lực hồ sơ' },
       { code: 'HOSO_THAY_THE', name: 'Thay thế hồ sơ', description: 'Đổi số công bố và liên kết hồ sơ thay thế' },
@@ -54,7 +54,8 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { code: 'GCN_CREATE', name: 'Thêm mới giấy chứng nhận', description: 'Tạo mới giấy chứng nhận cho các cơ sở, nhà máy, chi nhánh' },
       { code: 'GCN_UPDATE', name: 'Cập nhật giấy chứng nhận', description: 'Chỉnh sửa thông tin pháp lý, thời hạn, lịch đánh giá và ghi chú GCN' },
       { code: 'GCN_UPLOAD', name: 'Tải lên & thay thế file GCN', description: 'Tải lên hoặc thay thế file PDF Giấy chứng nhận và Công văn duy trì' },
-      { code: 'GCN_DELETE', name: 'Xóa giấy chứng nhận', description: 'Xóa giấy chứng nhận khỏi hệ thống', isDangerous: true },
+      { code: 'GCN_EXPORT', name: 'Xuất Excel giấy chứng nhận', description: 'Xuất danh sách giấy chứng nhận và danh bạ cơ quan ra file Excel' },
+      { code: 'GCN_DELETE', name: 'Xóa giấy chứng nhận', description: 'Xóa mềm giấy chứng nhận (lưu vết Audit Trail GxP, có thể khôi phục)', isDangerous: true },
     ],
   },
   {
