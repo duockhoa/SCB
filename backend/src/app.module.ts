@@ -20,6 +20,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { LogsModule } from './logs/logs.module';
 import { UsersModule } from './users/users.module';
+import { GiayChungNhanModule } from './giay-chung-nhan/giay-chung-nhan.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { UsersModule } from './users/users.module';
       },
     }),
     UsersModule,
+    GiayChungNhanModule,
   ],
   controllers: [AppController],
   providers: [

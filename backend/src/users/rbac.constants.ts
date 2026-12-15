@@ -47,6 +47,38 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     ],
   },
   {
+    module: 'Giấy chứng nhận & Pháp lý cơ sở',
+    description: 'Quản lý Giấy chứng nhận (ĐKKD, GMP, GDP, ISO, TBYT...) và tài liệu đính kèm',
+    permissions: [
+      { code: 'GCN_VIEW', name: 'Xem giấy chứng nhận & lịch đánh giá', description: 'Tra cứu danh sách, xem chi tiết và lịch đánh giá 12 tháng của GCN' },
+      { code: 'GCN_CREATE', name: 'Thêm mới giấy chứng nhận', description: 'Tạo mới giấy chứng nhận cho các cơ sở, nhà máy, chi nhánh' },
+      { code: 'GCN_UPDATE', name: 'Cập nhật giấy chứng nhận', description: 'Chỉnh sửa thông tin pháp lý, thời hạn, lịch đánh giá và ghi chú GCN' },
+      { code: 'GCN_UPLOAD', name: 'Tải lên & thay thế file GCN', description: 'Tải lên hoặc thay thế file PDF Giấy chứng nhận và Công văn duy trì' },
+      { code: 'GCN_DELETE', name: 'Xóa giấy chứng nhận', description: 'Xóa giấy chứng nhận khỏi hệ thống', isDangerous: true },
+    ],
+  },
+  {
+    module: 'Lịch sử duy trì & Gia hạn GCN',
+    description: 'Quản lý timeline đánh giá giám sát, công văn duy trì, nộp báo cáo và gia hạn GCN',
+    permissions: [
+      { code: 'GCN_LICH_SU_VIEW', name: 'Xem lịch sử duy trì', description: 'Xem timeline các lần đánh giá giám sát, công văn duy trì và bản GCN cũ' },
+      { code: 'GCN_LICH_SU_CREATE', name: 'Ghi nhận duy trì & gia hạn', description: 'Thêm sự kiện đánh giá giám sát, công văn duy trì, báo cáo và gia hạn GCN' },
+      { code: 'GCN_LICH_SU_DELETE', name: 'Xóa lịch sử duy trì', description: 'Xóa bản ghi sự kiện trong timeline lịch sử duy trì GCN', isDangerous: true },
+    ],
+  },
+  {
+    module: 'Danh mục GCN & Danh bạ Cơ quan',
+    description: 'Quản lý danh mục Cơ sở/Nhà máy, Loại GCN và Danh bạ Sở Y tế / Tổ chức chứng nhận trong Cài đặt',
+    permissions: [
+      { code: 'GCN_CO_SO_VIEW', name: 'Xem danh mục Cơ sở / Nhà máy', description: 'Xem danh sách các cơ sở, nhà máy, chi nhánh trong Cài đặt' },
+      { code: 'GCN_CO_SO_MANAGE', name: 'Quản lý Cơ sở / Nhà máy', description: 'Thêm, sửa, xóa danh mục Cơ sở / Nhà máy' },
+      { code: 'GCN_LOAI_VIEW', name: 'Xem danh mục Loại GCN', description: 'Xem danh sách loại GCN và số ngày cảnh báo hết hạn' },
+      { code: 'GCN_LOAI_MANAGE', name: 'Quản lý Loại GCN', description: 'Thêm, sửa, xóa loại Giấy chứng nhận và cấu hình hạn cảnh báo' },
+      { code: 'GCN_CO_QUAN_VIEW', name: 'Xem Danh bạ Cơ quan liên hệ', description: 'Tra cứu danh bạ Sở Y tế, Viện ISSQ, Viện VQA...' },
+      { code: 'GCN_CO_QUAN_MANAGE', name: 'Quản lý Danh bạ Cơ quan liên hệ', description: 'Thêm, sửa, xóa thông tin đầu mối cơ quan quản lý và tổ chức đánh giá' },
+    ],
+  },
+  {
     module: 'Quản lý Công ty',
     description: 'Quản lý danh mục công ty sở hữu, đứng tên công bố và nhà phân phối',
     permissions: [
@@ -261,6 +293,7 @@ export const LEGACY_PERMISSION_MAP: Record<string, string[]> = {
   ROLES_MANAGE: ['ROLES_VIEW', 'ROLES_CREATE', 'ROLES_UPDATE', 'ROLES_DELETE'],
   EMAIL_CONFIG: ['EMAIL_VIEW', 'EMAIL_UPDATE', 'EMAIL_TEST'],
   SYSTEM_LOGS: ['SYSTEM_LOGS_VIEW', 'SYSTEM_LOGS_EXPORT'],
+  GCN_LICH_SU_MANAGE: ['GCN_LICH_SU_VIEW', 'GCN_LICH_SU_CREATE', 'GCN_LICH_SU_DELETE'],
 };
 
 /**

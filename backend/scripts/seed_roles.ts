@@ -23,7 +23,12 @@ async function main() {
         'HOSO_VIEW', 'HOSO_CREATE', 'HOSO_UPDATE', 'HOSO_DELETE', 
         'HOSO_CAP_SO', 'HOSO_GIA_HAN', 'HOSO_THAY_THE', 'HOSO_THAY_DOI', 
         'HOSO_TAI_LIEU', 'CONG_TY_VIEW', 'CONG_TY_MANAGE', 'DANH_MUC_VIEW', 
-        'DANH_MUC_MANAGE', 'SYSTEM_LOGS'
+        'DANH_MUC_MANAGE', 'SYSTEM_LOGS',
+        'GCN_VIEW', 'GCN_CREATE', 'GCN_UPDATE', 'GCN_UPLOAD', 'GCN_DELETE',
+        'GCN_LICH_SU_VIEW', 'GCN_LICH_SU_CREATE', 'GCN_LICH_SU_DELETE',
+        'GCN_CO_SO_VIEW', 'GCN_CO_SO_MANAGE',
+        'GCN_LOAI_VIEW', 'GCN_LOAI_MANAGE',
+        'GCN_CO_QUAN_VIEW', 'GCN_CO_QUAN_MANAGE'
       ])
     },
     {
@@ -33,7 +38,10 @@ async function main() {
       quyen_han: JSON.stringify([
         'HOSO_VIEW', 'HOSO_CREATE', 'HOSO_UPDATE', 'HOSO_CAP_SO', 
         'HOSO_GIA_HAN', 'HOSO_THAY_DOI', 'HOSO_TAI_LIEU', 'CONG_TY_VIEW', 
-        'DANH_MUC_VIEW'
+        'DANH_MUC_VIEW',
+        'GCN_VIEW', 'GCN_CREATE', 'GCN_UPDATE', 'GCN_UPLOAD',
+        'GCN_LICH_SU_VIEW', 'GCN_LICH_SU_CREATE',
+        'GCN_CO_SO_VIEW', 'GCN_LOAI_VIEW', 'GCN_CO_QUAN_VIEW'
       ])
     },
     {
@@ -42,7 +50,10 @@ async function main() {
       mo_ta: 'Chỉnh sửa, cập nhật thông tin và bổ sung tài liệu hồ sơ',
       quyen_han: JSON.stringify([
         'HOSO_VIEW', 'HOSO_CREATE', 'HOSO_UPDATE', 'HOSO_THAY_DOI', 
-        'HOSO_TAI_LIEU', 'CONG_TY_VIEW', 'DANH_MUC_VIEW'
+        'HOSO_TAI_LIEU', 'CONG_TY_VIEW', 'DANH_MUC_VIEW',
+        'GCN_VIEW', 'GCN_CREATE', 'GCN_UPDATE', 'GCN_UPLOAD',
+        'GCN_LICH_SU_VIEW', 'GCN_LICH_SU_CREATE',
+        'GCN_CO_SO_VIEW', 'GCN_LOAI_VIEW', 'GCN_CO_QUAN_VIEW'
       ])
     },
     {
@@ -50,7 +61,8 @@ async function main() {
       ten_vai_tro: 'Kiểm soát & Thẩm định',
       mo_ta: 'Tra cứu hồ sơ, danh mục và theo dõi nhật ký hoạt động hệ thống',
       quyen_han: JSON.stringify([
-        'HOSO_VIEW', 'CONG_TY_VIEW', 'DANH_MUC_VIEW', 'SYSTEM_LOGS'
+        'HOSO_VIEW', 'CONG_TY_VIEW', 'DANH_MUC_VIEW', 'SYSTEM_LOGS',
+        'GCN_VIEW', 'GCN_LICH_SU_VIEW', 'GCN_CO_SO_VIEW', 'GCN_LOAI_VIEW', 'GCN_CO_QUAN_VIEW'
       ])
     },
     {
@@ -58,7 +70,8 @@ async function main() {
       ten_vai_tro: 'Người xem (Chỉ đọc)',
       mo_ta: 'Chỉ có quyền tra cứu danh sách và xem chi tiết hồ sơ sản phẩm',
       quyen_han: JSON.stringify([
-        'HOSO_VIEW', 'CONG_TY_VIEW', 'DANH_MUC_VIEW'
+        'HOSO_VIEW', 'CONG_TY_VIEW', 'DANH_MUC_VIEW',
+        'GCN_VIEW', 'GCN_LICH_SU_VIEW'
       ])
     }
   ];
@@ -69,11 +82,19 @@ async function main() {
     });
 
     if (existing) {
-      // Chỉ cập nhật quyen_han nếu đang trống
+      let currentPerms: string[] = [];
+      let defaultPerms: string[] = [];
+      try { currentPerms = JSON.parse(existing.quyen_han || '[]'); } catch {}
+      try { defaultPerms = JSON.parse(role.quyen_han || '[]'); } catch {}
+
+      const mergedPerms = currentPerms.includes('*')
+        ? currentPerms
+        : Array.from(new Set([...currentPerms, ...defaultPerms.filter((p) => p.startsWith('GCN_'))]));
+
       await prisma.vai_tro.update({
         where: { id: existing.id },
         data: {
-          quyen_han: existing.quyen_han || role.quyen_han,
+          quyen_han: existing.quyen_han ? JSON.stringify(mergedPerms) : role.quyen_han,
           mo_ta: existing.mo_ta || role.mo_ta,
         }
       });

@@ -13,6 +13,12 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { dossierSnapshot } from './ho-so-audit';
 import { dateOnly, expiryStatus, EXPIRY_STATUSES, reminderDate, ExpiryConfig, DEFAULT_EXPIRY_CONFIG, effectiveExpiryDate } from './expiry';
 import { AuthUserContext, hasTaiLieuGroupPermission, TaiLieuAction } from '../users/rbac.constants';
+import {
+  GxpActorContext,
+  assertDeleteReason,
+  computeFieldDiff,
+  writeGxpAudit,
+} from '../common/gxp/gxp-audit.util';
 
 const LEGACY_DETAIL_SPECS: Record<string, {
   tableKey: 'ho_so_thuoc' | 'ho_so_my_pham' | 'ho_so_tbyt' | 'ho_so_tpbvsk_tu_cong_bo' | 'ho_so_tpbvsk_cong_bo' | 'ho_so_cfs_cpp';
@@ -121,13 +127,14 @@ export class HoSoService {
       limit = 10
     } = query;
 
-    const andConditions: Prisma.ho_so_chungWhereInput[] = [];
+    const andConditions: Prisma.ho_so_chungWhereInput[] = [{ deleted_at: null }];
 
     if (search) {
       const searchPattern = `%${String(search).toLowerCase()}%`;
       const rawMatches = await this.prisma.$queryRaw<Array<{ id: number }>>`
         SELECT id FROM ho_so_chung
-        WHERE du_lieu_dac_thu IS NOT NULL
+        WHERE deleted_at IS NULL
+          AND du_lieu_dac_thu IS NOT NULL
           AND LOWER(CAST(du_lieu_dac_thu AS CHAR)) LIKE ${searchPattern}
       `;
       const dynamicMatchedIds = rawMatches.map((r) => Number(r.id)).filter((n) => !Number.isNaN(n));
@@ -234,7 +241,11 @@ export class HoSoService {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
     const [statuses, counts] = await Promise.all([
       this.prisma.dm_tinh_trang.findMany({ select: { id: true, ma_tinh_trang: true } }),
-      this.prisma.ho_so_chung.groupBy({ by: ['tinh_trang_id'], _count: { _all: true } }),
+      this.prisma.ho_so_chung.groupBy({
+        by: ['tinh_trang_id'],
+        where: { deleted_at: null },
+        _count: { _all: true },
+      }),
     ]);
     const idByCode = new Map(statuses.map((item) => [item.ma_tinh_trang, item.id]));
     const countById = new Map(counts.map((item) => [item.tinh_trang_id, item._count._all]));
@@ -252,9 +263,9 @@ export class HoSoService {
     const replacedIds = [idByCode.get('DA_THAY_THE'), idByCode.get('DA_BI_THAY_THE')]
       .filter((id): id is number => id !== undefined);
     const where: Prisma.ho_so_chungWhereInput = category === 'TOTAL'
-      ? {} : category === 'DA_THAY_THE'
-        ? { tinh_trang_id: { in: replacedIds } }
-        : { tinh_trang_id: statusId ?? -1 };
+      ? { deleted_at: null } : category === 'DA_THAY_THE'
+        ? { deleted_at: null, tinh_trang_id: { in: replacedIds } }
+        : { deleted_at: null, tinh_trang_id: statusId ?? -1 };
     const total = category === 'TOTAL' ? stats.tongSo
       : category === 'DA_THAY_THE' ? stats.thayThe : count(category);
     const data = await this.prisma.ho_so_chung.findMany({
@@ -269,8 +280,8 @@ export class HoSoService {
   }
 
   async findOne(id: number, user?: AuthUserContext) {
-    const hoSo = await this.prisma.ho_so_chung.findUnique({
-      where: { id },
+    const hoSo = await this.prisma.ho_so_chung.findFirst({
+      where: { id, deleted_at: null },
       include: {
         loai_ho_so: true,
         tinh_trang: true,
@@ -284,6 +295,7 @@ export class HoSoService {
         ho_so_tpbvsk_cong_bo: true,
         ho_so_cfs_cpp: true,
         tai_lieu: {
+          where: { deleted_at: null },
           include: {
             loai_tai_lieu: {
               include: {
@@ -300,7 +312,7 @@ export class HoSoService {
             { ngay_tai_len: 'desc' },
           ],
         },
-        lich_su_thay_doi: true,
+        lich_su_thay_doi: { where: { deleted_at: null } },
         nhat_ky: { 
           orderBy: { created_at: 'desc' },
           select: {
@@ -325,7 +337,7 @@ export class HoSoService {
     return hoSo;
   }
 
-  async create(data: CreateHoSoDto, userId?: number) {
+  async create(data: CreateHoSoDto, userId?: number, actor?: GxpActorContext) {
     const { thong_tin_rieng, nguoi_thuc_hien_id, ...chungData } = data;
     const expiry = dateOnly(chungData.ngay_het_han);
     const expiryQuyDinh = dateOnly(chungData.ngay_het_han_quy_dinh);
@@ -359,6 +371,8 @@ export class HoSoService {
           ngay_nhac_han: reminderDate(effectiveExpiry, expiryConfig),
           tinh_trang_id: statusId,
           du_lieu_dac_thu: customData ? (customData as Prisma.InputJsonValue) : Prisma.JsonNull,
+          created_by_id: actor?.id ?? userId ?? null,
+          updated_by_id: actor?.id ?? userId ?? null,
         }
       });
 
@@ -378,6 +392,22 @@ export class HoSoService {
         }
       });
 
+      await writeGxpAudit(tx, {
+        module: 'HO_SO',
+        entityType: 'ho_so_chung',
+        entityId: hoSoChung.id,
+        action: 'CREATE',
+        actor: actor || { id: userId || null },
+        newValue: {
+          ma_ho_so: hoSoChung.ma_ho_so,
+          ten_san_pham: hoSoChung.ten_san_pham,
+          so_chinh: hoSoChung.so_chinh,
+          loai_ho_so_id: hoSoChung.loai_ho_so_id,
+          ngay_cong_bo: hoSoChung.ngay_cong_bo,
+          ngay_het_han: hoSoChung.ngay_het_han,
+        },
+      });
+
       return hoSoChung;
     });
 
@@ -395,8 +425,8 @@ export class HoSoService {
   }
 
   private async findForUpdate(id: number) {
-    const dossier = await this.prisma.ho_so_chung.findUnique({
-      where: { id },
+    const dossier = await this.prisma.ho_so_chung.findFirst({
+      where: { id, deleted_at: null },
       include: {
         loai_ho_so: true,
         tinh_trang: true,
@@ -417,7 +447,7 @@ export class HoSoService {
     return dossier;
   }
 
-  async update(id: number, data: UpdateHoSoDto, userId?: number) {
+  async update(id: number, data: UpdateHoSoDto, userId?: number, actor?: GxpActorContext) {
     const hoSo = await this.findForUpdate(id);
     const { thong_tin_rieng, nguoi_thuc_hien_id, ...chungData } = data;
     const expiry = Object.hasOwn(chungData, 'ngay_het_han')
@@ -504,6 +534,20 @@ export class HoSoService {
           du_lieu_moi: JSON.stringify({ chung: chungData, rieng: thong_tin_rieng })
         }
       });
+
+      const diff = computeFieldDiff(hoSo as any, updatedChung as any);
+      if (diff.changedFields.length > 0) {
+        await writeGxpAudit(tx, {
+          module: 'HO_SO',
+          entityType: 'ho_so_chung',
+          entityId: id,
+          action: 'UPDATE',
+          actor: actor || { id: userId || null },
+          oldValue: diff.oldDiff,
+          newValue: diff.newDiff,
+          changedFields: diff.changedFields,
+        });
+      }
 
       return updatedChung;
     });
@@ -845,33 +889,145 @@ export class HoSoService {
     return result;
   }
 
-  async deleteLichSuThayDoi(hoSoId: number, lichSuId: number, userId?: number) {
-    const lichSu = await this.prisma.lich_su_thay_doi_ho_so.findUnique({ where: { id: lichSuId } });
+  async deleteLichSuThayDoi(hoSoId: number, lichSuId: number, userId?: number, reason?: string, actor?: GxpActorContext) {
+    const validReason = assertDeleteReason(reason || 'Xóa bản ghi lịch sử thay đổi');
+    const lichSu = await this.prisma.lich_su_thay_doi_ho_so.findFirst({
+      where: { id: lichSuId, deleted_at: null },
+    });
     if (!lichSu || lichSu.ho_so_chung_id !== hoSoId) {
       throw new NotFoundException('Không tìm thấy lịch sử thay đổi');
     }
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.lich_su_thay_doi_ho_so.delete({ where: { id: lichSuId } });
+      const deletedAt = new Date();
+      await tx.lich_su_thay_doi_ho_so.update({
+        where: { id: lichSuId },
+        data: {
+          deleted_at: deletedAt,
+          deleted_by_id: actor?.id ?? userId ?? null,
+          delete_reason: validReason,
+        },
+      });
 
       await tx.nhat_ky_ho_so.create({
         data: {
           ho_so_chung_id: hoSoId,
-          hanh_dong: 'UPDATE',
+          hanh_dong: 'SOFT_DELETE',
           nguoi_thuc_hien_id: userId || null,
-          noi_dung: `Đã xóa lịch sử thay đổi (Lần ${lichSu.lan_thu}: ${lichSu.noi_dung_thay_doi})`,
-          du_lieu_cu: JSON.stringify(lichSu)
-        }
+          noi_dung: `Đã xóa mềm lịch sử thay đổi (Lần ${lichSu.lan_thu}: ${lichSu.noi_dung_thay_doi}) — Lý do: ${validReason}`,
+          du_lieu_cu: JSON.stringify(lichSu),
+        },
       });
 
-      return { message: 'Xóa lịch sử thay đổi thành công' };
+      await writeGxpAudit(tx, {
+        module: 'HO_SO',
+        entityType: 'lich_su_thay_doi_ho_so',
+        entityId: lichSuId,
+        action: 'SOFT_DELETE',
+        actor: actor || { id: userId || null },
+        oldValue: lichSu,
+        newValue: { deleted_at: deletedAt, delete_reason: validReason },
+        changedFields: ['deleted_at', 'deleted_by_id', 'delete_reason'],
+        reasonForChange: validReason,
+      });
+
+      return { message: 'Đã xóa mềm lịch sử thay đổi (lưu vết ALCOA+)' };
     });
   }
 
-  async remove(id: number) {
+  async remove(id: number, reason?: string, actor?: GxpActorContext) {
+    const validReason = assertDeleteReason(reason);
     const hoSo = await this.findOne(id);
-    await this.prisma.ho_so_chung.delete({ where: { id } });
-    return { message: 'Xóa thành công' };
+
+    return this.prisma.$transaction(async (tx) => {
+      const deletedAt = new Date();
+      await tx.ho_so_chung.update({
+        where: { id },
+        data: {
+          deleted_at: deletedAt,
+          deleted_by_id: actor?.id ?? null,
+          delete_reason: validReason,
+        },
+      });
+
+      await tx.nhat_ky_ho_so.create({
+        data: {
+          ho_so_chung_id: id,
+          hanh_dong: 'SOFT_DELETE',
+          nguoi_thuc_hien_id: actor?.id ?? null,
+          noi_dung: `Xóa mềm hồ sơ ${hoSo.ma_ho_so} — Lý do: ${validReason}`,
+          du_lieu_cu: JSON.stringify({
+            ma_ho_so: hoSo.ma_ho_so,
+            ten_san_pham: hoSo.ten_san_pham,
+            so_chinh: hoSo.so_chinh,
+          }),
+          du_lieu_moi: JSON.stringify({ deleted_at: deletedAt, delete_reason: validReason }),
+        },
+      });
+
+      await writeGxpAudit(tx, {
+        module: 'HO_SO',
+        entityType: 'ho_so_chung',
+        entityId: id,
+        action: 'SOFT_DELETE',
+        actor,
+        oldValue: {
+          ma_ho_so: hoSo.ma_ho_so,
+          ten_san_pham: hoSo.ten_san_pham,
+          so_chinh: hoSo.so_chinh,
+          tinh_trang: hoSo.tinh_trang?.ten_tinh_trang,
+        },
+        newValue: { deleted_at: deletedAt, delete_reason: validReason },
+        changedFields: ['deleted_at', 'deleted_by_id', 'delete_reason'],
+        reasonForChange: validReason,
+      });
+
+      return { message: 'Đã chuyển hồ sơ sang trạng thái xóa mềm (lưu vết ALCOA+)' };
+    });
+  }
+
+  async restore(id: number, reason?: string, actor?: GxpActorContext) {
+    const existing = await this.prisma.ho_so_chung.findFirst({
+      where: { id, deleted_at: { not: null } },
+    });
+    if (!existing) throw new NotFoundException('Không tìm thấy hồ sơ đã xóa mềm');
+
+    return this.prisma.$transaction(async (tx) => {
+      const restored = await tx.ho_so_chung.update({
+        where: { id },
+        data: {
+          deleted_at: null,
+          deleted_by_id: null,
+          delete_reason: null,
+          updated_by_id: actor?.id ?? null,
+        },
+      });
+
+      await tx.nhat_ky_ho_so.create({
+        data: {
+          ho_so_chung_id: id,
+          hanh_dong: 'RESTORE',
+          nguoi_thuc_hien_id: actor?.id ?? null,
+          noi_dung: `Khôi phục hồ sơ ${existing.ma_ho_so}${reason?.trim() ? ` — Lý do: ${reason.trim()}` : ''}`,
+          du_lieu_cu: JSON.stringify({ deleted_at: existing.deleted_at, delete_reason: existing.delete_reason }),
+          du_lieu_moi: JSON.stringify({ deleted_at: null }),
+        },
+      });
+
+      await writeGxpAudit(tx, {
+        module: 'HO_SO',
+        entityType: 'ho_so_chung',
+        entityId: id,
+        action: 'RESTORE',
+        actor,
+        oldValue: { deleted_at: existing.deleted_at, delete_reason: existing.delete_reason },
+        newValue: { ma_ho_so: restored.ma_ho_so, ten_san_pham: restored.ten_san_pham, deleted_at: null },
+        changedFields: ['deleted_at'],
+        reasonForChange: reason?.trim() || 'Khôi phục hồ sơ đã xóa mềm',
+      });
+
+      return restored;
+    });
   }
 
   // --- QUẢN LÝ TÀI LIỆU ĐÍNH KÈM ---
@@ -1078,11 +1234,12 @@ export class HoSoService {
     });
   }
 
-  async deleteTaiLieu(hoSoId: number, taiLieuId: number, userId?: number, user?: AuthUserContext) {
+  async deleteTaiLieu(hoSoId: number, taiLieuId: number, userId?: number, user?: AuthUserContext, reason?: string, actor?: GxpActorContext) {
     await this.findOne(hoSoId);
+    const validReason = assertDeleteReason(reason);
 
-    const taiLieu = await this.prisma.tai_lieu_ho_so.findUnique({
-      where: { id: taiLieuId },
+    const taiLieu = await this.prisma.tai_lieu_ho_so.findFirst({
+      where: { id: taiLieuId, deleted_at: null },
       include: {
         loai_tai_lieu: {
           include: {
@@ -1099,21 +1256,45 @@ export class HoSoService {
     this.assertTaiLieuPermission(user, taiLieu.loai_tai_lieu, ['DELETE'], 'xóa');
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.tai_lieu_ho_so.delete({
+      const deletedAt = new Date();
+      await tx.tai_lieu_ho_so.update({
         where: { id: taiLieuId },
+        data: {
+          deleted_at: deletedAt,
+          deleted_by_id: actor?.id ?? userId ?? null,
+          delete_reason: validReason,
+          tai_lieu_hien_hanh: false,
+        },
       });
 
       await tx.nhat_ky_ho_so.create({
         data: {
           ho_so_chung_id: hoSoId,
-          hanh_dong: 'UPDATE',
+          hanh_dong: 'SOFT_DELETE',
           nguoi_thuc_hien_id: userId || null,
-          noi_dung: `Đã xóa tài liệu đính kèm: ${taiLieu.ten_tai_lieu}`,
+          noi_dung: `Đã xóa mềm tài liệu đính kèm: ${taiLieu.ten_tai_lieu} — Lý do: ${validReason}`,
           du_lieu_cu: JSON.stringify(taiLieu),
         },
       });
 
-      return { message: 'Xóa tài liệu thành công' };
+      await writeGxpAudit(tx, {
+        module: 'HO_SO',
+        entityType: 'tai_lieu_ho_so',
+        entityId: taiLieuId,
+        action: 'SOFT_DELETE',
+        actor: actor || { id: userId || null },
+        oldValue: {
+          ho_so_chung_id: hoSoId,
+          ten_tai_lieu: taiLieu.ten_tai_lieu,
+          duong_dan_url: taiLieu.duong_dan_url,
+          so_phien_ban: taiLieu.so_phien_ban,
+        },
+        newValue: { deleted_at: deletedAt, delete_reason: validReason },
+        changedFields: ['deleted_at', 'deleted_by_id', 'delete_reason'],
+        reasonForChange: validReason,
+      });
+
+      return { message: 'Đã xóa mềm tài liệu (lưu vết ALCOA+)' };
     });
   }
 

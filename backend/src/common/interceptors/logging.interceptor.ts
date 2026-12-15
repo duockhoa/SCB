@@ -8,6 +8,7 @@ import {
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { PrismaService } from '../../prisma/prisma.service';
+import { redactSensitivePayload } from '../gxp/gxp-audit.util';
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -22,24 +23,26 @@ export class LoggingInterceptor implements NestInterceptor {
 
     const { method, url, body, ip, user } = request;
 
-    // Chỉ log các thao tác làm thay đổi dữ liệu
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
       return next.handle().pipe(
         tap(async () => {
           const statusCode = response.statusCode;
-          const userId = user?.userId || null; // userId từ JwtStrategy
-          
+          const userId = user?.userId || null;
+
           try {
-            const clientIp = request.headers['x-forwarded-for'] 
+            const clientIp = request.headers['x-forwarded-for']
               ? (request.headers['x-forwarded-for'] as string).split(',')[0].trim()
               : ip;
+
+            // Che giấu mật khẩu, token và secret trước khi lưu nhật ký (GAMP 5 Security)
+            const safeBody = redactSensitivePayload(body);
 
             await this.prisma.nhat_ky_he_thong.create({
               data: {
                 nguoi_dung_id: userId,
                 phuong_thuc: method,
                 duong_dan: url,
-                chi_tiet: JSON.stringify(body),
+                chi_tiet: safeBody ? JSON.stringify(safeBody) : null,
                 ip_address: clientIp,
                 status_code: statusCode,
               },

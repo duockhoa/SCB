@@ -52,6 +52,7 @@ model dm_cong_ty {
   ho_so_so_huu    ho_so_chung[] @relation("CongTySoHuu")
   ho_so_dung_ten  ho_so_chung[] @relation("CongTyDungTen")
   ho_so_phan_phoi ho_so_chung[] @relation("CongTyPhanPhoi")
+  co_so_list      dm_co_so[]
 }
 
 model dm_nhom_tai_lieu {
@@ -157,6 +158,9 @@ model nguoi_dung {
 
   yeu_cau_truy_cap_file_gui yeu_cau_truy_cap_file[] @relation("NguoiYeuCau")
   yeu_cau_truy_cap_file_duyet yeu_cau_truy_cap_file[] @relation("NguoiDuyet")
+
+  gcn_phu_trach       giay_chung_nhan[]     @relation("GcnNguoiPhuTrach")
+  gcn_lich_su_thuc_hien gcn_lich_su_duy_tri[] @relation("GcnLichSuNguoiThucHien")
 }
 
 model nhat_ky_he_thong {
@@ -201,6 +205,11 @@ model ho_so_chung {
   ghi_chu                   String?   @db.Text
   du_lieu_dac_thu           Json?
   ho_so_cu_id               Int?
+  created_by_id             Int?
+  updated_by_id             Int?
+  deleted_at                DateTime?
+  deleted_by_id             Int?
+  delete_reason             String?   @db.Text
   created_at                DateTime  @default(now())
   updated_at                DateTime  @updatedAt
 
@@ -238,6 +247,7 @@ model ho_so_chung {
   @@index([ten_san_pham])
   @@index([ten_san_pham_khong_dau])
   @@index([ma_san_pham_noi_bo])
+  @@index([deleted_at])
 }
 
 model ho_so_thuoc {
@@ -330,6 +340,12 @@ model tai_lieu_ho_so {
   ngay_het_hieu_luc     DateTime? @db.Date
   ghi_chu               String?   @db.Text
   du_lieu_dac_thu       Json?
+  sha256_hash           String?   @db.Char(64)
+  file_size             Int?
+  mime_type             String?   @db.VarChar(150)
+  deleted_at            DateTime?
+  deleted_by_id         Int?
+  delete_reason         String?   @db.Text
   ngay_tai_len          DateTime  @default(now())
   nguoi_tai_len_id      Int?
 
@@ -341,6 +357,7 @@ model tai_lieu_ho_so {
 
   @@index([ho_so_chung_id])
   @@index([loai_tai_lieu_id])
+  @@index([deleted_at])
 }
 
 model lich_su_thay_doi_ho_so {
@@ -356,6 +373,9 @@ model lich_su_thay_doi_ho_so {
   cong_van_url          String?   @db.VarChar(2000)
   nguoi_thuc_hien_id    Int?
   ghi_chu               String?   @db.Text
+  deleted_at            DateTime?
+  deleted_by_id         Int?
+  delete_reason         String?   @db.Text
   created_at            DateTime  @default(now())
 
   ho_so_chung           ho_so_chung       @relation(fields: [ho_so_chung_id], references: [id], onDelete: Cascade)
@@ -364,6 +384,7 @@ model lich_su_thay_doi_ho_so {
 
   @@index([ho_so_chung_id])
   @@index([loai_thay_doi_id])
+  @@index([deleted_at])
 }
 
 model nhac_han_ho_so {
@@ -450,4 +471,165 @@ model yeu_cau_truy_cap_file {
   @@index([nguoi_yeu_cau_id])
   @@index([tai_lieu_id])
   @@index([file_name])
+}
+
+// ==========================================
+// G. NHÓM PHÁP LÝ CƠ SỞ & GIẤY CHỨNG NHẬN
+// ==========================================
+
+model dm_co_so {
+  id              Int               @id @default(autoincrement())
+  ma_co_so        String            @unique @db.VarChar(50)
+  ten_co_so       String            @db.VarChar(300)
+  cong_ty_id      Int?
+  dia_chi         String?           @db.VarChar(1000)
+  thu_tu          Int               @default(0)
+  trang_thai      Boolean           @default(true)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+
+  cong_ty         dm_cong_ty?       @relation(fields: [cong_ty_id], references: [id], onDelete: SetNull)
+  giay_chung_nhan giay_chung_nhan[]
+
+  @@index([cong_ty_id])
+}
+
+model dm_loai_gcn {
+  id                Int               @id @default(autoincrement())
+  ma_loai           String            @unique @db.VarChar(50)
+  ten_loai          String            @db.VarChar(300)
+  nhom              String            @default("PHAP_LY") @db.VarChar(50)
+  so_ngay_canh_bao  Int               @default(60)
+  mau_sac           String?           @db.VarChar(30)
+  thu_tu            Int               @default(0)
+  trang_thai        Boolean           @default(true)
+
+  giay_chung_nhan   giay_chung_nhan[]
+}
+
+model co_quan_lien_he {
+  id              Int               @id @default(autoincrement())
+  ten_co_quan     String            @db.VarChar(300)
+  loai_co_quan    String            @default("SO_Y_TE") @db.VarChar(50)
+  dia_chi         String?           @db.VarChar(500)
+  phong_ban       String?           @db.VarChar(200)
+  nguoi_lien_he   String?           @db.VarChar(200)
+  so_dien_thoai   String?           @db.VarChar(50)
+  email           String?           @db.VarChar(200)
+  ghi_chu         String?           @db.Text
+  trang_thai      Boolean           @default(true)
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+
+  giay_chung_nhan giay_chung_nhan[]
+}
+
+model giay_chung_nhan {
+  id                      Int                   @id @default(autoincrement())
+  co_so_id                Int
+  loai_gcn_id             Int
+  co_quan_id              Int?
+  ten_gcn                 String                @db.VarChar(500)
+  so_gcn                  String?               @db.VarChar(200)
+  lan_cap                 String?               @db.VarChar(100)
+
+  ngay_cap                DateTime?             @db.Date
+  ngay_het_han            DateTime?             @db.Date
+  vo_thoi_han             Boolean               @default(false)
+  trang_thai              String                @default("CON_HIEU_LUC") @db.VarChar(50)
+
+  file_gcn_ten            String?               @db.VarChar(500)
+  file_gcn_url            String?               @db.VarChar(2000)
+  file_gcn_sha256         String?               @db.Char(64)
+
+  file_cong_van_ten       String?               @db.VarChar(500)
+  file_cong_van_url       String?               @db.VarChar(2000)
+  file_cong_van_sha256    String?               @db.Char(64)
+
+  ngay_danh_gia_tiep_theo DateTime?             @db.Date
+  thang_danh_gia          Int?
+  ghi_chu_danh_gia        String?               @db.VarChar(500)
+
+  han_nop_bao_cao         DateTime?             @db.Date
+  yeu_cau_bao_cao         String?               @db.Text
+
+  bo_phan_phu_trach       String?               @db.VarChar(200)
+  nguoi_phu_trach_id      Int?
+  ghi_chu                 String?               @db.Text
+  thu_tu                  Int                   @default(0)
+  created_by_id           Int?
+  updated_by_id           Int?
+  deleted_at              DateTime?
+  deleted_by_id           Int?
+  delete_reason           String?               @db.Text
+  created_at              DateTime              @default(now())
+  updated_at              DateTime              @updatedAt
+
+  co_so                   dm_co_so              @relation(fields: [co_so_id], references: [id])
+  loai_gcn                dm_loai_gcn           @relation(fields: [loai_gcn_id], references: [id])
+  co_quan                 co_quan_lien_he?      @relation(fields: [co_quan_id], references: [id], onDelete: SetNull)
+  nguoi_phu_trach         nguoi_dung?           @relation("GcnNguoiPhuTrach", fields: [nguoi_phu_trach_id], references: [id], onDelete: SetNull)
+
+  lich_su_duy_tri         gcn_lich_su_duy_tri[]
+
+  @@index([co_so_id])
+  @@index([loai_gcn_id])
+  @@index([co_quan_id])
+  @@index([trang_thai])
+  @@index([ngay_het_han])
+  @@index([thang_danh_gia])
+  @@index([deleted_at])
+}
+
+model gcn_lich_su_duy_tri {
+  id                  Int             @id @default(autoincrement())
+  giay_chung_nhan_id  Int
+  loai_su_kien        String          @db.VarChar(50)
+  ngay_thuc_hien      DateTime?       @db.Date
+  hieu_luc_tu         DateTime?       @db.Date
+  hieu_luc_den        DateTime?       @db.Date
+  ten_tai_lieu        String?         @db.VarChar(500)
+  duong_dan_url       String?         @db.VarChar(2000)
+  ket_qua             String?         @db.VarChar(500)
+  ghi_chu             String?         @db.Text
+  sha256_hash         String?         @db.Char(64)
+  nguoi_thuc_hien_id  Int?
+  deleted_at          DateTime?
+  deleted_by_id       Int?
+  delete_reason       String?         @db.Text
+  created_at          DateTime        @default(now())
+
+  giay_chung_nhan     giay_chung_nhan @relation(fields: [giay_chung_nhan_id], references: [id], onDelete: Cascade)
+  nguoi_thuc_hien     nguoi_dung?     @relation("GcnLichSuNguoiThucHien", fields: [nguoi_thuc_hien_id], references: [id], onDelete: SetNull)
+
+  @@index([giay_chung_nhan_id])
+  @@index([loai_su_kien])
+  @@index([deleted_at])
+}
+
+// ==========================================
+// H. AUDIT TRAIL GXP BẤT BIẾN (ALCOA+)
+// ==========================================
+
+model gxp_audit_log {
+  id                Int       @id @default(autoincrement())
+  module            String    @db.VarChar(50)
+  entity_type       String    @db.VarChar(100)
+  entity_id         String    @db.VarChar(100)
+  action            String    @db.VarChar(50)
+  actor_id          Int?
+  actor_email       String?   @db.VarChar(200)
+  actor_name        String?   @db.VarChar(200)
+  old_value         Json?
+  new_value         Json?
+  changed_fields    Json?
+  reason_for_change String?   @db.Text
+  ip_address        String?   @db.VarChar(64)
+  user_agent        String?   @db.VarChar(500)
+  created_at        DateTime  @default(now())
+
+  @@index([module, entity_type, entity_id])
+  @@index([actor_id])
+  @@index([action])
+  @@index([created_at])
 }

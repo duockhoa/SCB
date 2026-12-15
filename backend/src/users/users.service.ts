@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PERMISSION_MODULES, buildTaiLieuGroupPermissions, expandPermissions } from './rbac.constants';
+import { GxpActorContext, writeGxpAudit } from '../common/gxp/gxp-audit.util';
 
 @Injectable()
 export class UsersService {
@@ -102,7 +103,7 @@ export class UsersService {
     });
   }
 
-  async updateRoleDetail(id: number, data: { ten_vai_tro?: string; mo_ta?: string; quyen_han?: string[] }) {
+  async updateRoleDetail(id: number, data: { ten_vai_tro?: string; mo_ta?: string; quyen_han?: string[] }, actor?: GxpActorContext) {
     const role = await this.prisma.vai_tro.findUnique({ where: { id } });
     if (!role) throw new NotFoundException('Không tìm thấy vai trò');
 
@@ -113,9 +114,24 @@ export class UsersService {
       updateData.quyen_han = JSON.stringify(data.quyen_han);
     }
 
-    return this.prisma.vai_tro.update({
-      where: { id },
-      data: updateData
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.vai_tro.update({
+        where: { id },
+        data: updateData,
+      });
+
+      await writeGxpAudit(tx, {
+        module: 'RBAC',
+        entityType: 'vai_tro',
+        entityId: id,
+        action: 'ROLE_CHANGE',
+        actor,
+        oldValue: { ma_vai_tro: role.ma_vai_tro, ten_vai_tro: role.ten_vai_tro, quyen_han: role.quyen_han },
+        newValue: { ma_vai_tro: updated.ma_vai_tro, ten_vai_tro: updated.ten_vai_tro, quyen_han: updated.quyen_han },
+        changedFields: Object.keys(updateData),
+      });
+
+      return updated;
     });
   }
 
@@ -137,27 +153,39 @@ export class UsersService {
     return this.prisma.vai_tro.delete({ where: { id } });
   }
 
-  async updateRole(userId: number, roleId: number | null) {
+  async updateRole(userId: number, roleId: number | null, actor?: GxpActorContext) {
     const user = await this.prisma.nguoi_dung.findUnique({
       where: { id: userId },
+      include: { vai_tro: true },
     });
 
     if (!user) {
       throw new NotFoundException('Không tìm thấy người dùng');
     }
 
-    return this.prisma.nguoi_dung.update({
-      where: { id: userId },
-      data: {
-        vai_tro_id: roleId,
-      },
-      include: {
-        vai_tro: true,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.nguoi_dung.update({
+        where: { id: userId },
+        data: { vai_tro_id: roleId },
+        include: { vai_tro: true },
+      });
+
+      await writeGxpAudit(tx, {
+        module: 'RBAC',
+        entityType: 'nguoi_dung',
+        entityId: userId,
+        action: 'USER_ROLE_ASSIGN',
+        actor,
+        oldValue: { ho_ten: user.ho_ten, vai_tro: user.vai_tro?.ma_vai_tro || null },
+        newValue: { ho_ten: updated.ho_ten, vai_tro: updated.vai_tro?.ma_vai_tro || null },
+        changedFields: ['vai_tro_id'],
+      });
+
+      return updated;
     });
   }
 
-  async updateCustomPermissions(userId: number, permissions: string[]) {
+  async updateCustomPermissions(userId: number, permissions: string[], actor?: GxpActorContext) {
     const user = await this.prisma.nguoi_dung.findUnique({
       where: { id: userId },
       include: { vai_tro: true },
@@ -169,14 +197,25 @@ export class UsersService {
 
     const permsJson = permissions && permissions.length > 0 ? JSON.stringify(permissions) : null;
 
-    const updated = await this.prisma.nguoi_dung.update({
-      where: { id: userId },
-      data: {
-        quyen_rieng: permsJson,
-      },
-      include: {
-        vai_tro: true,
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.nguoi_dung.update({
+        where: { id: userId },
+        data: { quyen_rieng: permsJson },
+        include: { vai_tro: true },
+      });
+
+      await writeGxpAudit(tx, {
+        module: 'RBAC',
+        entityType: 'nguoi_dung',
+        entityId: userId,
+        action: 'USER_CUSTOM_PERMISSIONS',
+        actor,
+        oldValue: { ho_ten: user.ho_ten, quyen_rieng: user.quyen_rieng },
+        newValue: { ho_ten: res.ho_ten, quyen_rieng: res.quyen_rieng },
+        changedFields: ['quyen_rieng'],
+      });
+
+      return res;
     });
 
     let rolePerms: string[] = [];

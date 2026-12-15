@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { EXPIRY_STATUSES, expiryStatus, reminderDate, todayInVietnam, ExpiryConfig, DEFAULT_EXPIRY_CONFIG, effectiveExpiryDate } from '../ho-so/expiry';
+import { computeGcnStatus } from '../giay-chung-nhan/giay-chung-nhan.service';
 
 @Injectable()
 export class CronjobService {
@@ -35,7 +36,7 @@ export class CronjobService {
     let changed = 0;
     for (;;) {
       const dossiers = await this.prisma.ho_so_chung.findMany({
-        where: { id: { gt: cursor }, tinh_trang_id: { in: [...ids.values()] } },
+        where: { id: { gt: cursor }, deleted_at: null, tinh_trang_id: { in: [...ids.values()] } },
         select: {
           id: true, ma_ho_so: true, ten_san_pham: true, so_chinh: true,
           ngay_het_han: true, ngay_nhac_han: true, tinh_trang_id: true, loai_ho_so_id: true,
@@ -102,5 +103,48 @@ export class CronjobService {
       }
     }
     this.logger.log(`Đã đối soát hạn hồ sơ ngày ${today.toISOString().slice(0, 10)}: ${changed} hồ sơ cập nhật.`);
+    await this.handleGcnExpirationCheck();
+  }
+
+  async handleGcnExpirationCheck() {
+    const gcnList = await this.prisma.giay_chung_nhan.findMany({
+      where: {
+        deleted_at: null,
+        vo_thoi_han: false,
+        ngay_het_han: { not: null },
+        trang_thai: { in: ['CON_HIEU_LUC', 'SAP_HET_HAN', 'HET_HIEU_LUC'] },
+      },
+      include: { co_so: true, loai_gcn: true },
+    });
+
+    let updatedCount = 0;
+    for (const gcn of gcnList) {
+      const nextStatus = computeGcnStatus(
+        gcn.ngay_het_han,
+        gcn.vo_thoi_han,
+        gcn.trang_thai,
+        gcn.loai_gcn?.so_ngay_canh_bao ?? 60,
+      );
+      if (nextStatus === gcn.trang_thai) continue;
+
+      await this.prisma.giay_chung_nhan.update({
+        where: { id: gcn.id },
+        data: { trang_thai: nextStatus },
+      });
+      updatedCount++;
+
+      if (nextStatus === 'SAP_HET_HAN' || nextStatus === 'HET_HIEU_LUC') {
+        this.eventEmitter.emit('gcn.expiryChanged', {
+          id: gcn.id,
+          ten_gcn: gcn.ten_gcn,
+          so_gcn: gcn.so_gcn,
+          co_so: gcn.co_so?.ten_co_so,
+          ngay_het_han: gcn.ngay_het_han,
+          eventName: nextStatus === 'SAP_HET_HAN' ? 'GCN_SAP_HET_HAN' : 'GCN_DA_HET_HAN',
+          time: new Date(),
+        });
+      }
+    }
+    this.logger.log(`Đã đối soát hạn Giấy chứng nhận: ${updatedCount} bản ghi cập nhật.`);
   }
 }

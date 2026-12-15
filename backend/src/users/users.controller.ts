@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { RequirePermissions } from '../auth/decorators/roles.decorator';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { extractGxpActor } from '../common/gxp/gxp-audit.util';
 
 @ApiTags('Users & RBAC Management')
 @ApiBearerAuth()
@@ -49,9 +50,10 @@ export class UsersController {
   @RequirePermissions('ROLES_UPDATE', 'ROLES_MANAGE')
   updateRoleDetail(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { ten_vai_tro?: string; mo_ta?: string; quyen_han?: string[] }
+    @Body() body: { ten_vai_tro?: string; mo_ta?: string; quyen_han?: string[] },
+    @Req() req: any,
   ) {
-    return this.usersService.updateRoleDetail(id, body);
+    return this.usersService.updateRoleDetail(id, body, extractGxpActor(req));
   }
 
   @Delete('roles/:id')
@@ -66,9 +68,10 @@ export class UsersController {
   @RequirePermissions('USERS_ASSIGN_ROLE', 'USERS_MANAGE')
   updateRole(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { roleId: number | null }
+    @Body() body: { roleId: number | null },
+    @Req() req: any,
   ) {
-    return this.usersService.updateRole(id, body.roleId);
+    return this.usersService.updateRole(id, body.roleId, extractGxpActor(req));
   }
 
   @Put(':id/custom-permissions')
@@ -76,9 +79,10 @@ export class UsersController {
   @RequirePermissions('USERS_CUSTOM_PERM', 'USERS_MANAGE')
   updateCustomPermissions(
     @Param('id', ParseIntPipe) id: number,
-    @Body() body: { permissions: string[] }
+    @Body() body: { permissions: string[] },
+    @Req() req: any,
   ) {
-    return this.usersService.updateCustomPermissions(id, body.permissions || []);
+    return this.usersService.updateCustomPermissions(id, body.permissions || [], extractGxpActor(req));
   }
 
   @Get('me')

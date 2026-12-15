@@ -11,6 +11,7 @@ import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { RequirePermissions } from '../auth/decorators/roles.decorator';
+import { extractGxpActor } from '../common/gxp/gxp-audit.util';
 
 @ApiTags('Hồ Sơ')
 @ApiBearerAuth()
@@ -23,7 +24,7 @@ export class HoSoController {
   @ApiOperation({ summary: 'Tạo mới hồ sơ' })
   @RequirePermissions('HOSO_CREATE')
   create(@Body() createHoSoDto: CreateHoSoDto, @Req() req: any) {
-    return this.hoSoService.create(createHoSoDto, req.user?.userId);
+    return this.hoSoService.create(createHoSoDto, req.user?.userId, extractGxpActor(req));
   }
 
   @Get()
@@ -59,7 +60,7 @@ export class HoSoController {
   @ApiOperation({ summary: 'Cập nhật hồ sơ' })
   @RequirePermissions('HOSO_UPDATE')
   update(@Param('id', ParseIntPipe) id: number, @Body() updateHoSoDto: UpdateHoSoDto, @Req() req: any) {
-    return this.hoSoService.update(id, updateHoSoDto, req.user?.userId);
+    return this.hoSoService.update(id, updateHoSoDto, req.user?.userId, extractGxpActor(req));
   }
 
   @Patch(':id/cap-so')
@@ -114,21 +115,45 @@ export class HoSoController {
   }
 
   @Delete(':id/lich-su-thay-doi/:lichSuId')
-  @ApiOperation({ summary: 'Xóa lịch sử thay đổi' })
+  @ApiOperation({ summary: 'Xóa mềm lịch sử thay đổi (ALCOA+)' })
   @RequirePermissions('HOSO_THAY_DOI_DELETE', 'HOSO_THAY_DOI', 'HOSO_DELETE')
   deleteLichSuThayDoi(
     @Param('id', ParseIntPipe) id: number,
     @Param('lichSuId', ParseIntPipe) lichSuId: number,
+    @Body() body: { reason?: string },
+    @Query('reason') queryReason: string | undefined,
     @Req() req: any
   ) {
-    return this.hoSoService.deleteLichSuThayDoi(id, lichSuId, req.user?.userId);
+    return this.hoSoService.deleteLichSuThayDoi(
+      id,
+      lichSuId,
+      req.user?.userId,
+      body?.reason || queryReason,
+      extractGxpActor(req),
+    );
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Xóa hồ sơ' })
+  @ApiOperation({ summary: 'Xóa mềm hồ sơ (ALCOA+ — bắt buộc nhập lý do)' })
   @RequirePermissions('HOSO_DELETE')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.hoSoService.remove(id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { reason?: string },
+    @Query('reason') queryReason: string | undefined,
+    @Req() req: any,
+  ) {
+    return this.hoSoService.remove(id, body?.reason || queryReason, extractGxpActor(req));
+  }
+
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Khôi phục hồ sơ đã xóa mềm' })
+  @RequirePermissions('SYSTEM_LOGS_VIEW', 'SYSTEM_LOGS', 'HOSO_DELETE')
+  restore(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { reason?: string },
+    @Req() req: any,
+  ) {
+    return this.hoSoService.restore(id, body?.reason, extractGxpActor(req));
   }
 
   @Post(':id/tai-lieu')
@@ -151,14 +176,23 @@ export class HoSoController {
   }
 
   @Delete(':id/tai-lieu/:taiLieuId')
-  @ApiOperation({ summary: 'Xóa tài liệu đính kèm' })
+  @ApiOperation({ summary: 'Xóa mềm tài liệu đính kèm (ALCOA+)' })
   @RequirePermissions('HOSO_TAI_LIEU_DELETE', 'HOSO_TAI_LIEU', 'HOSO_DELETE')
   deleteTaiLieu(
     @Param('id', ParseIntPipe) id: number,
     @Param('taiLieuId', ParseIntPipe) taiLieuId: number,
+    @Body() body: { reason?: string },
+    @Query('reason') queryReason: string | undefined,
     @Req() req: any
   ) {
-    return this.hoSoService.deleteTaiLieu(id, taiLieuId, req.user?.userId, req.user);
+    return this.hoSoService.deleteTaiLieu(
+      id,
+      taiLieuId,
+      req.user?.userId,
+      req.user,
+      body?.reason || queryReason,
+      extractGxpActor(req),
+    );
   }
 
   @Post(':id/tai-lieu/:taiLieuId/thay-the')

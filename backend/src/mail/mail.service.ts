@@ -202,4 +202,46 @@ ${accessUrl}
       this.logger.error(`Failed to send email for event: ${error.message}`);
     }
   }
+
+  @OnEvent('gcn.*', { async: true })
+  async handleGcnEvents(data: any) {
+    try {
+      const eventName = data.eventName || 'GCN_SAP_HET_HAN';
+      const emails = await this.recipientService.getRecipientsForEvent(eventName, data);
+      if (!emails || emails.length === 0) return;
+
+      const frontendUrl = (process.env.FRONTEND_URL || 'https://scb.dkpharma.io.vn').replace(/\/$/, '');
+      const accessUrl = `${frontendUrl}/giay-chung-nhan`;
+      const isExpired = eventName === 'GCN_DA_HET_HAN';
+      const subject = isExpired
+        ? `[Hệ thống SCB] Cảnh báo: Giấy chứng nhận đã hết hạn (${data.ten_gcn})`
+        : `[Hệ thống SCB] Cảnh báo: Giấy chứng nhận sắp hết hạn (${data.ten_gcn})`;
+      const expStr = data.ngay_het_han ? new Date(data.ngay_het_han).toLocaleDateString('vi-VN') : 'N/A';
+
+      const textContent = `${subject}\n\nCơ sở: ${data.co_so || 'N/A'}\nGiấy chứng nhận: ${data.ten_gcn}\nSố GCN: ${data.so_gcn || 'N/A'}\nNgày hết hạn: ${expStr}\n\nXem chi tiết: ${accessUrl}`;
+      const htmlContent = `<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
+        <h3 style="color: ${isExpired ? '#dc2626' : '#d97706'};">${subject}</h3>
+        <p><strong>Cơ sở / Địa điểm:</strong> ${data.co_so || 'N/A'}</p>
+        <p><strong>Giấy chứng nhận:</strong> ${data.ten_gcn}</p>
+        <p><strong>Số GCN:</strong> ${data.so_gcn || 'N/A'}</p>
+        <p><strong>Ngày hết hạn:</strong> ${expStr}</p>
+        <p><a href="${accessUrl}" style="display:inline-block;padding:10px 20px;background:#059669;color:#fff;text-decoration:none;border-radius:6px;">Xem Giấy chứng nhận</a></p>
+      </div>`;
+
+      const smtpConfig = await this.prisma.cau_hinh_smtp.findFirst({ where: { is_active: true } });
+      if (smtpConfig && smtpConfig.pass) {
+        const transporter = nodemailer.createTransport({
+          host: smtpConfig.host,
+          port: smtpConfig.port,
+          secure: smtpConfig.secure,
+          auth: { user: smtpConfig.user, pass: decryptString(smtpConfig.pass) },
+        });
+        await transporter.sendMail({ from: smtpConfig.from_email, to: emails, subject, text: textContent, html: htmlContent });
+      } else {
+        await this.mailerService.sendMail({ to: emails, subject, text: textContent, html: htmlContent });
+      }
+    } catch (error) {
+      this.logger.error(`Failed to send GCN email: ${error.message}`);
+    }
+  }
 }

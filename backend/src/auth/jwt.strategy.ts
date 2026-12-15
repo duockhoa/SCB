@@ -1,6 +1,6 @@
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PassportStrategy } from '@nestjs/passport';
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { expandPermissions } from '../users/rbac.constants';
 
@@ -87,6 +87,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
     }
 
+    // GAMP 5 Security: Chặn ngay tài khoản đã bị vô hiệu hóa, không chờ token hết hạn
+    if (user.trang_thai === false) {
+      throw new UnauthorizedException('Tài khoản đã bị vô hiệu hóa, vui lòng liên hệ quản trị viên');
+    }
+
     const DEVELOPER_USERNAMES = (process.env.DEVELOPER_USERNAMES || 'lehoangcuong').split(',').map(s => s.trim().toLowerCase());
     const isDeveloper = DEVELOPER_USERNAMES.includes(ma_nguoi_dung?.toLowerCase());
     const isAdmin = isDeveloper || user.vai_tro?.ma_vai_tro === 'ADMIN';
@@ -147,6 +152,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       userId: user.id, // ID cục bộ trong SCB
       hrmId: payload.id || payload.sub,
       username: ma_nguoi_dung,
+      email: user.email || email,
       name: user.ho_ten || ho_ten,
       department: user.phong_ban || phong_ban,
       position: user.chuc_vu || chuc_vu,
