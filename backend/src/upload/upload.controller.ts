@@ -40,6 +40,34 @@ const ALLOWED_EXTENSIONS = new Set([
 
 const UPLOADS_ROOT = resolve(process.cwd(), 'uploads');
 
+/**
+ * Multer/busboy mặc định giải mã header filename theo Latin-1 khiến tên file tiếng Việt UTF-8 bị lỗi font
+ * (VD: "ĐKKD_lần 15.pdf" -> "Ä\x90KKD_láº§n 15.pdf").
+ * Hàm này chỉ khôi phục UTF-8 khi chuỗi là UTF-8 hợp lệ bị đọc nhầm sang Latin-1, rồi chuẩn hóa NFC.
+ */
+function decodeOriginalFilename(rawName?: string | null): string {
+  if (!rawName) return '';
+  let hasNonAscii = false;
+  let hasAboveLatin1 = false;
+  for (let i = 0; i < rawName.length; i++) {
+    const code = rawName.charCodeAt(i);
+    if (code > 0xff) {
+      hasAboveLatin1 = true;
+      break;
+    }
+    if (code >= 0x80) {
+      hasNonAscii = true;
+    }
+  }
+  if (!hasAboveLatin1 && hasNonAscii) {
+    const decoded = Buffer.from(rawName, 'latin1').toString('utf8');
+    if (!decoded.includes('\uFFFD') && Buffer.from(decoded, 'utf8').toString('latin1') === rawName) {
+      return decoded.normalize('NFC');
+    }
+  }
+  return rawName.normalize('NFC');
+}
+
 function resolveSafeUploadPath(filename: string): string {
   const safeName = basename(filename || '');
   if (!safeName || safeName !== filename || safeName.includes('..')) {
@@ -136,6 +164,7 @@ export class UploadController {
       throw new BadRequestException('Vui lòng cung cấp một file');
     }
 
+    const originalName = decodeOriginalFilename(file.originalname);
     const sha256 = await computeFileSha256(file.path);
     const fileUrl = `${process.env.NEXT_PUBLIC_API_URL || ''}/upload/files/${file.filename}`;
 
@@ -147,7 +176,7 @@ export class UploadController {
       actor: extractGxpActor(req),
       newValue: {
         filename: file.filename,
-        originalName: file.originalname,
+        originalName,
         size: file.size,
         mimetype: file.mimetype,
         sha256,
@@ -158,7 +187,7 @@ export class UploadController {
       message: 'Upload thành công',
       url: fileUrl,
       filename: file.filename,
-      originalName: file.originalname,
+      originalName,
       size: file.size,
       mimetype: file.mimetype,
       sha256,
